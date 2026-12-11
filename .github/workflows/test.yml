@@ -12,8 +12,13 @@ name: Test
 jobs:
   test:
     strategy:
+      # Report every failing OS/version instead of cancelling the others.
+      fail-fast: false
       matrix:
-        go-version: [ "stable", "oldstable", "1.x" ]
+        # The pinned floor (matching the toolchain in go.mod) plus the latest
+        # release. "oldstable" is intentionally absent: go.mod requires Go 1.27,
+        # so an older toolchain would only auto-download 1.27.5 and test that.
+        go-version: [ "1.27.5", "stable" ]
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
@@ -22,6 +27,7 @@ jobs:
       uses: actions/setup-go@v6
       with:
         go-version: ${{ matrix.go-version }}
+        check-latest: true
 
     -
       name: Checkout code
@@ -32,5 +38,15 @@ jobs:
       run: go build ./...
 
     -
+      name: Vet
+      run: go vet ./...
+
+    -
       name: Test
-      run: go test -v -cover ./...
+      run: go test -race -cover ./...
+
+    -
+      name: Check go.mod and go.sum are tidy
+      run: |
+        go mod tidy
+        git diff --exit-code go.mod go.sum
