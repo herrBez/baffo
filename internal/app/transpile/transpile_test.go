@@ -152,7 +152,7 @@ func TestToElasticPipelineSelector(t *testing.T) {
 }
 
 // Help function to guarantee that a function returning a value and an error, returns only the value
-func dealWithError(i interface{}, err error) interface{} {
+func dealWithError(i any, err error) any {
 	if err == nil {
 		return i
 	}
