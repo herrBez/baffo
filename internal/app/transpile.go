@@ -68,7 +68,7 @@ func makeTranspileCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&add_cleanup_processor, "add_cleanup_processor", true, "add a cleanup processor to remove temporary fields created by the transpiler")
 	cmd.Flags().BoolVar(&inline, "inline", false, "whether the input is provided inline or via file paths(default false)")
 	cmd.Flags().StringVar(&patterns_dir_path, "patterns_dir_path", "", "directory containing the grok pattern_dir files. May be used to overwrite filter's defintion")
-	cmd.Flags().StringVar(&patterns_dir_path, "translate_dir_path", "", "directory containing translate filter file. May be used to overwrite filter's definition.")
+	cmd.Flags().StringVar(&translate_dir_path, "translate_dir_path", "", "directory containing translate filter file. May be used to overwrite filter's definition.")
 	return cmd
 }
 

@@ -1909,8 +1909,6 @@ func DealWithCSV(plugin ast.Plugin, id string, t Transpile) ([]IngestProcessor, 
 				default:
 					log.Warn().Msgf("Convert: %s is not yet supported", values[i])
 				}
-
-				onSuccessProcessors = append(onSuccessProcessors, ConvertProcessor{Field: keys[i], Type: values[i]})
 			}
 
 		case "target":
