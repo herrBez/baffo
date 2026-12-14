@@ -1209,7 +1209,7 @@ func (sp URLDecodeProcessor) String() string {
 }
 
 func (sp URLDecodeProcessor) IngestProcessorType() string {
-	return "user_agent"
+	return "urldecode"
 }
 
 func (sp URLDecodeProcessor) WithIf(s *string, append bool) IngestProcessor {
