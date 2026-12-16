@@ -171,7 +171,9 @@ done
 echo "==> published versions carried over: ${published[*]:-none}"
 
 # --- Compose: the new release on top of the versions the branch holds ----------
-cp -R "${out_dir}/." "${publish_dir}/"
+cp "${out_dir}/index.html" "${out_dir}/style.css" "${out_dir}/favicon.ico" \
+   "${out_dir}/app.wasm" "${out_dir}/wasm_exec.js" "${out_dir}/.nojekyll" "${publish_dir}/"
+cp -R "${out_dir}/${version}" "${publish_dir}/"
 
 # Older versions are taken verbatim from the branch: the only authoritative
 # source. build_site.sh never creates them, so there is nothing to overwrite.
