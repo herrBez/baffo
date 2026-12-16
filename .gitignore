@@ -23,3 +23,6 @@
 
 # Goreleaser
 dist/
+
+# WASM demo build tree, produced by site/scripts/build_site.sh
+/dist/
