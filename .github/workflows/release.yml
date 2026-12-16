@@ -46,17 +46,16 @@ jobs:
         # wasm_exec.js come from the same Go distribution.
         run: |
           echo "using $(go version)"
-          ./site/scripts/build_site.sh \
-            --out dist/gh-pages \
-            "${GITHUB_REF_NAME}" \
-            ${BAFFO_PAGES_PREVIOUS_VERSIONS}
+          ./site/scripts/build_site.sh --out dist/gh-pages "${GITHUB_REF_NAME}"
 
       -
         name: Publish to gh-pages
-        # Versions already on gh-pages are carried over by the script itself, so
-        # publishing a tag always ends with the new version live at /baffo/.
-        # The explicit list pins the ordering; each entry must already exist on
-        # gh-pages, the script refuses to invent one.
+        # Only the release being cut is built. publish_site.sh reads gh-pages,
+        # carries every older version over verbatim from it, and composes
+        # versions.json / versions/ from what the branch actually contains, so
+        # publishing a tag always ends with the new version live at /baffo/ and
+        # never hides older releases. BAFFO_PAGES_PREVIOUS_VERSIONS only pins
+        # the picker's ordering.
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

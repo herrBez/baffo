@@ -46,6 +46,12 @@ jobs:
       run: go test -race -cover ./...
 
     -
+      name: Test the WASM demo publishing scripts
+      # Scratch bare repositories only: this never touches GitHub.
+      shell: bash
+      run: bash site/scripts/test_site.sh
+
+    -
       name: Check go.mod and go.sum are tidy
       run: |
         go mod tidy
