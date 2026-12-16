@@ -173,8 +173,8 @@
       if (segments.length > 0 && /^index\.html$/i.test(segments[segments.length - 1])) {
         segments.pop();
       }
-      const last = segments.length > 0 ? segments[segments.length - 1].toLowerCase() : '';
-      return VERSION_DIR.test(last) ? last : 'latest';
+      const last = segments.length > 0 ? segments[segments.length - 1] : '';
+      return VERSION_DIR.test(last.toLowerCase()) ? last : 'latest';
     }
 
     function versionRoot() {
