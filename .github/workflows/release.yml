@@ -5,6 +5,12 @@ on:
     tags:
       - 'v[0-9]*'
 
+permissions:
+  contents: write
+
+env:
+  BAFFO_PAGES_PREVIOUS_VERSIONS: "v0.0.1-demo"
+
 jobs:
   goreleaser:
     runs-on: ubuntu-latest
@@ -23,10 +29,39 @@ jobs:
 
       -
         name: Run GoReleaser
-        uses: goreleaser/goreleaser-action@v2
+        uses: goreleaser/goreleaser-action@v6
         with:
           distribution: goreleaser
-          version: latest
+          version: "~> v2"
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # The WASM demo is deployed from this same job: a later job would have to
+      # rebuild the module (the token cannot download artifacts of the same run).
+      -
+        name: Build the WASM demo site
+        # setup-go installs the exact toolchain go.mod pins (go1.27.5), and the
+        # build uses whatever toolchain go.mod selects, so app.wasm and
+        # wasm_exec.js come from the same Go distribution.
+        run: |
+          echo "using $(go version)"
+          ./site/scripts/build_site.sh \
+            --out dist/gh-pages \
+            "${GITHUB_REF_NAME}" \
+            ${BAFFO_PAGES_PREVIOUS_VERSIONS}
+
+      -
+        name: Publish to gh-pages
+        # Versions already on gh-pages are carried over by the script itself, so
+        # publishing a tag always ends with the new version live at /baffo/.
+        # The explicit list pins the ordering; each entry must already exist on
+        # gh-pages, the script refuses to invent one.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ./site/scripts/publish_site.sh \
+            --version "${GITHUB_REF_NAME}" \
+            --previous "${BAFFO_PAGES_PREVIOUS_VERSIONS}" \
+            --keep 2
+
