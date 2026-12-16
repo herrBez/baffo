@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: gh-pages-publish
+  cancel-in-progress: false
+
 env:
   BAFFO_PAGES_PREVIOUS_VERSIONS: "v0.0.1-demo"
 
