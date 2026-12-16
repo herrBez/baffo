@@ -216,6 +216,10 @@
       latest.textContent = manifest.latest ? `latest (${manifest.latest})` : 'latest';
       select.appendChild(latest);
 
+      if (current !== 'latest' && !versions.includes(current)) {
+        versions.unshift(current);
+      }
+
       versions.forEach(version => {
         const option = document.createElement('option');
         option.value = version;
