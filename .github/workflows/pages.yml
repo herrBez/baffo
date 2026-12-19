@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       channel:
-        description: "Destination to publish"
+        description: "Channel to use for the triggering ref"
         required: true
         default: release
         type: choice
@@ -21,20 +21,55 @@ on:
           - master
 
 permissions:
-  contents: write
-
-concurrency:
-  group: baffo-pages
-  cancel-in-progress: false
+  contents: read
 
 jobs:
-  deploy:
+  validate:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    concurrency:
+      group: baffo-pages-validation-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
     steps:
       - name: Check out source
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: "1.27.5"
+
+      - name: Test
+        run: go test ./...
+
+      - name: Build static site
+        run: ./site/scripts/build_site.sh
+        env:
+          BAFFO_CHANNEL: master
+          BAFFO_VERSION: ${{ github.ref_name }}
+
+  publish:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    # Every publish artifact contains both channels. Replacing a pending publish
+    # therefore cannot discard either the release or the master preview.
+    concurrency:
+      group: baffo-pages-publish
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out current source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Go
         uses: actions/setup-go@v6
@@ -47,78 +82,106 @@ jobs:
         env:
           DISPATCH_CHANNEL: ${{ github.event.inputs.channel }}
         run: |
-          if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
-            channel="master"
-            publish="false"
-          elif [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
-            channel="${DISPATCH_CHANNEL}"
-            publish="true"
-            if [[ "${channel}" == "release" && "${GITHUB_REF_TYPE}" != "tag" ]]; then
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            current_channel="${DISPATCH_CHANNEL}"
+            if [[ "${current_channel}" != "release" && "${current_channel}" != "master" ]]; then
+              echo "Invalid deployment channel: ${current_channel}" >&2
+              exit 1
+            fi
+            if [[ "${current_channel}" == "release" && "${GITHUB_REF_TYPE}" != "tag" ]]; then
               echo "Select a tag ref when publishing the release channel." >&2
               exit 1
             fi
-            if [[ "${channel}" == "master" && "${GITHUB_REF_NAME}" != "master" ]]; then
+            if [[ "${current_channel}" == "master" && "${GITHUB_REF_NAME}" != "master" ]]; then
               echo "Select the master ref when publishing the master channel." >&2
               exit 1
             fi
           elif [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
-            channel="release"
-            publish="true"
+            current_channel="release"
           else
-            channel="master"
-            publish="true"
+            current_channel="master"
           fi
 
-          if [[ "${channel}" != "release" && "${channel}" != "master" ]]; then
-            echo "Invalid deployment channel: ${channel}" >&2
-            exit 1
+          current_version="${GITHUB_REF_NAME}"
+          if [[ "${current_channel}" == "release" ]]; then
+            other_channel="master"
+            other_ref="master"
+            other_version="master"
+          else
+            other_channel="release"
+            other_ref="$(git tag --list 'v[0-9]*' --sort=-version:refname | sed -n '1p')"
+            if [[ -z "${other_ref}" ]]; then
+              echo "No v* tags found; cannot build the release channel." >&2
+              exit 1
+            fi
+            other_version="${other_ref}"
           fi
 
-          echo "channel=${channel}" >> "${GITHUB_OUTPUT}"
-          echo "publish=${publish}" >> "${GITHUB_OUTPUT}"
+          {
+            echo "current_channel=${current_channel}"
+            echo "other_channel=${other_channel}"
+            echo "other_ref=${other_ref}"
+            echo "current_version=${current_version}"
+            echo "other_version=${other_version}"
+          } >> "${GITHUB_OUTPUT}"
 
-      - name: Test
+      - name: Test current source
         run: go test ./...
 
-      - name: Build static site
-        run: ./site/scripts/build_site.sh
-        env:
-          BAFFO_CHANNEL: ${{ steps.configuration.outputs.channel }}
-          BAFFO_VERSION: ${{ github.ref_name }}
-
-      # Pull requests validate the build but never modify gh-pages.
-      - name: Check out gh-pages
-        if: steps.configuration.outputs.publish == 'true'
+      - name: Check out other channel
         uses: actions/checkout@v4
         with:
-          ref: gh-pages
-          path: dist/gh-pages
+          ref: ${{ steps.configuration.outputs.other_ref }}
+          path: source/other
           fetch-depth: 1
-          token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Publish static site
-        if: steps.configuration.outputs.publish == 'true'
+      - name: Test other source
+        working-directory: source/other
+        run: go test ./...
+
+      - name: Build combined Pages artifact
         shell: bash
         env:
-          CHANNEL: ${{ steps.configuration.outputs.channel }}
+          CURRENT_CHANNEL: ${{ steps.configuration.outputs.current_channel }}
+          OTHER_CHANNEL: ${{ steps.configuration.outputs.other_channel }}
+          CURRENT_VERSION: ${{ steps.configuration.outputs.current_version }}
+          OTHER_VERSION: ${{ steps.configuration.outputs.other_version }}
         run: |
-          if [[ "${CHANNEL}" == "release" ]]; then
-            destination="dist/gh-pages"
+          rm -rf dist/pages
+          mkdir -p dist/pages
+
+          BAFFO_CHANNEL="${CURRENT_CHANNEL}" BAFFO_VERSION="${CURRENT_VERSION}" \
+            ./site/scripts/build_site.sh
+          (
+            cd source/other
+            BAFFO_CHANNEL="${OTHER_CHANNEL}" BAFFO_VERSION="${OTHER_VERSION}" \
+              ./site/scripts/build_site.sh
+          )
+
+          if [[ "${CURRENT_CHANNEL}" == "release" ]]; then
+            cp -R dist/site/. dist/pages/
+            mkdir -p dist/pages/master
+            cp -R source/other/dist/site/. dist/pages/master/
           else
-            destination="dist/gh-pages/master"
-            mkdir -p "${destination}"
+            cp -R source/other/dist/site/. dist/pages/
+            mkdir -p dist/pages/master
+            cp -R dist/site/. dist/pages/master/
           fi
 
-          cp -R dist/site/. "${destination}/"
-          git -C dist/gh-pages add -A
+          test -f dist/pages/index.html
+          test -f dist/pages/master/index.html
+          test -f dist/pages/app.wasm
+          test -f dist/pages/master/app.wasm
 
-          if git -C dist/gh-pages diff --cached --quiet; then
-            echo "No site changes to publish."
-            exit 0
-          fi
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
 
-          git -C dist/gh-pages \
-            -c user.name="github-actions[bot]" \
-            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -m "Deploy Baffo ${CHANNEL} (${GITHUB_SHA:0:7})"
-          git -C dist/gh-pages push origin HEAD:gh-pages
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/pages
+          include-hidden-files: true
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
