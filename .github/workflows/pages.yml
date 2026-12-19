@@ -50,6 +50,9 @@ jobs:
           BAFFO_CHANNEL: master
           BAFFO_VERSION: ${{ github.ref_name }}
 
+      - name: Test large WASM input
+        run: node site/scripts/test_wasm.js
+
   publish:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest

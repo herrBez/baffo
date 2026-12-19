@@ -9,6 +9,7 @@ import (
 var Version = "(unknown)"
 
 func main() {
+	configureArgs()
 	exitCode := app.Execute(Version, os.Stdout, os.Stderr)
 	os.Exit(exitCode)
 }

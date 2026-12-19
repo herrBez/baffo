@@ -57,7 +57,8 @@ output {
     if (runButton.disabled) {
       return;
     }
-    if (!pipeline.value.trim()) {
+    const input = pipeline.value;
+    if (!input.trim()) {
       setStatus("Enter a Logstash pipeline first.", true);
       return;
     }
@@ -83,7 +84,6 @@ output {
         "transpile",
         "--inline=true",
         "--log_level=error",
-        pipeline.value,
       ];
       go.exit = (code) => {
         if (code !== 0) {
@@ -98,6 +98,8 @@ output {
       }
       const bytes = await response.arrayBuffer();
       const result = await WebAssembly.instantiate(bytes, go.importObject);
+      // Avoid Go's WASM argv bootstrap limit for large pipeline documents.
+      globalThis.baffoWASMInput = input;
       await go.run(result.instance);
 
       if (exitCode !== 0) {
@@ -114,6 +116,7 @@ output {
       setStatus("Transpilation failed.", true);
       output.textContent += `${output.textContent ? "\n" : ""}${message}`;
     } finally {
+      delete globalThis.baffoWASMInput;
       console.log = originalLog;
       console.error = originalError;
       runButton.disabled = false;
