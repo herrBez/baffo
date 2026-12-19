@@ -19,6 +19,14 @@ The main highlight is the transpile command, which converts Logstash pipelines i
 You can try out the tool online at https://herrbez.github.io/baffo/. Simply paste your Logstash pipeline and
 see the conversion in action.
 
+The browser demo has two deployments in `gh-pages`: `/` serves the latest published
+release tag, and `/master/` serves the latest `master` preview. Tag pushes update `/`;
+master pushes update `/master/`. Pull requests run the WASM build as a validation check
+without publishing. Manual workflow dispatches can choose either destination, but must
+use a tag ref for the release channel or the `master` ref for the master channel.
+GitHub Pages must be configured to deploy from the `gh-pages` branch at the repository
+root.
+
 For more advanced usage—such as converting multiple pipelines or integrating into your workflow—install baffo locally.
 
 
