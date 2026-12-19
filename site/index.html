@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Transpile Logstash pipelines to Elasticsearch ingest pipelines in your browser.">
+  <title>Baffo · Logstash to Elasticsearch</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="container">
+    <header class="header">
+      <div class="header-meta">
+        <p class="eyebrow" id="channel-label">__CHANNEL_LABEL__</p>
+        <span id="version-label" class="version-label"></span>
+      </div>
+      <h1>Baffo</h1>
+      <p class="subtitle">Transpile Logstash pipelines to Elasticsearch ingest pipelines without leaving your browser.</p>
+      <nav class="site-nav" aria-label="Baffo builds">
+        <a id="release-link" href="__RELEASE_HREF__">Latest release</a>
+        <a id="master-link" href="__MASTER_HREF__">Master preview</a>
+      </nav>
+    </header>
+
+    <section aria-labelledby="input-heading">
+      <div class="section-heading">
+        <h2 id="input-heading">Logstash pipeline</h2>
+        <button id="run" type="button">Transpile</button>
+      </div>
+      <label class="sr-only" for="pipeline">Logstash pipeline input</label>
+      <textarea id="pipeline" spellcheck="false" aria-describedby="status"></textarea>
+    </section>
+
+    <p id="status" class="status" role="status" aria-live="polite">Ready.</p>
+
+    <section aria-labelledby="output-heading">
+      <h2 id="output-heading">Elasticsearch ingest pipeline</h2>
+      <pre id="output" tabindex="0">Run the transpiler to see the generated pipeline.</pre>
+    </section>
+  </main>
+
+  <script src="wasm_exec.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
