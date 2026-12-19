@@ -86,6 +86,9 @@ output {
         pipeline.value,
       ];
       go.exit = (code) => {
+        if (code !== 0) {
+          globalThis.fs.writeSync(2, new TextEncoder().encode("\n"));
+        }
         exitCode = code;
       };
 
