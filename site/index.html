@@ -251,7 +251,9 @@ function updateHighlight() {
                 const json = JSON.parse(line);
 
                 const level = (json["log.level"]).toLowerCase();
-                const msg = ("[" + level.toUpperCase() + "] " + json.message) || line;
+                const { ["log.level"]: ignoredLevel, message, ...details } = json;
+                const suffix = Object.keys(details).length ? ` ${JSON.stringify(details)}` : "";
+                const msg = `[${level.toUpperCase()}] ${message ?? ""}${suffix}`;
                 div.textContent = `${msg}`;
 
                 div.classList.add(`log-level-${level}`);
