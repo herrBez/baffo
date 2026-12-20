@@ -292,7 +292,21 @@ function updateHighlight() {
     }
 
     // --- RUN FUNCTION ---
+    let isRunning = false;
     async function run() {
+      if (isRunning) return;
+      isRunning = true;
+      const buttons = document.querySelectorAll('.run-button');
+      buttons.forEach(button => { button.disabled = true; });
+      try {
+        await runTranspiler();
+      } finally {
+        isRunning = false;
+        buttons.forEach(button => { button.disabled = false; });
+      }
+    }
+
+    async function runTranspiler() {
       const inlineContent = inputElement.value;
       stdoutCodeElement.textContent = 'Running program... capturing output buffer.';
       stderrCodeElement.textContent = 'Running program... capturing error buffer.';
