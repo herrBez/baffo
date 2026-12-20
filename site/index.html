@@ -1,46 +1,457 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
+
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Transpile Logstash pipelines to Elasticsearch ingest pipelines in your browser.">
-  <title>Baffo · Logstash to Elasticsearch</title>
-  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Baffo</title>
+
   <link rel="stylesheet" href="style.css">
+
+  <link rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark-dimmed.min.css">
+
 </head>
+
 <body>
-  <main class="container">
-    <header class="header">
-      <div class="header-meta">
-        <p class="eyebrow" id="channel-label">__CHANNEL_LABEL__</p>
-        <span id="version-label" class="version-label"></span>
-      </div>
+
+
+
+  <div class="container">
+    <div class="header">
       <h1>Baffo</h1>
-      <p class="subtitle">Transpile Logstash pipelines to Elasticsearch ingest pipelines without leaving your browser.</p>
-      <nav class="site-nav" aria-label="Baffo builds">
+      <h2>Transpile Logstash Pipelines to Elasticsearch Ingest Pipelines</h2>
+      <p id="channel-label">__CHANNEL_LABEL__ <span id="version-label" class="version-label"></span><span id="commit-label" class="commit-label"></span></p>
+      <nav aria-label="Baffo builds">
         <a id="release-link" href="__RELEASE_HREF__">Latest release</a>
         <a id="master-link" href="__MASTER_HREF__">Master preview</a>
       </nav>
-    </header>
 
-    <section aria-labelledby="input-heading">
-      <div class="section-heading">
-        <h2 id="input-heading">Logstash pipeline</h2>
-        <button id="run" type="button">Transpile</button>
+      <div class="toolbar">
+        <div class="toolbar-item">
+          <label
+            title="if enabled, we try to compute if-else conditions upfront to guarantee semantic equivalence (not idiomatic)">
+            <input type="checkbox" id="opt-fidelity">
+            Fidelity Mode
+          </label>
+          <details class="option-info">
+            <summary aria-label="About Fidelity Mode">i</summary>
+            <p>Try to preserve if/else semantics, potentially producing less idiomatic output.</p>
+          </details>
+        </div>
+
+        <div class="toolbar-item">
+          <label title="if enabled, we deal with errors locally like Logstash (add_tag_on_failure)">
+            <input type="checkbox" id="opt-deal-with-error-locally">
+            Deal With Errors Locally
+          </label>
+          <details class="option-info">
+            <summary aria-label="About Deal With Errors Locally">i</summary>
+            <p>Add tag_on_failure locally like Logstash instead of failing the entire pipeline.</p>
+          </details>
+        </div>
+
+        <div class="toolbar-item">
+          <label title="if enabled, we add a default global on_failure to the main pipeline">
+            <input type="checkbox" id="opt-default-global-on-failure" checked>
+            Add Default Global On Failure
+          </label>
+          <details class="option-info">
+            <summary aria-label="About Add Default Global On Failure">i</summary>
+            <p>Add a default on_failure handler to the main pipeline.</p>
+          </details>
+        </div>
+
+
+        <div class="toolbar-item">
+          <label title="if enabled, we add a cleanup processor to the pipeline (remove @metadata and temporary fields)">
+            <input type="checkbox" id="opt-add-cleanup-processor" checked>
+            Add Cleanup Processor
+          </label>
+          <details class="option-info">
+            <summary aria-label="About Add Cleanup Processor">i</summary>
+            <p>Remove temporary fields and @metadata after transpilation.</p>
+          </details>
+        </div>
+
+        <div class="toolbar-item">
+          <label for="opt-pipeline-threshold"
+            title=" determine how many processors will cause the creation of a new pipeline in conditions">Pipeline
+            Threshold</label>
+          <input type="range" id="opt-pipeline-threshold" name="opt-pipeline-threshold" min="1" max="10" value="4"
+            onchange="updateTextInput(this.value);">
+          <span id="textInput">4</span>
+          <details class="option-info">
+            <summary aria-label="About Pipeline Threshold">i</summary>
+            <p>Control when conditions are computed once and reused, from 1 to 10.</p>
+          </details>
+        </div>
+
+
+        <div class="toolbar-item">
+          <label for="opt-log-level">Log Level:</label>
+          <select id="opt-log-level">
+            <option value="debug">Debug</option>
+            <option value="info" selected="selected">Info</option>
+            <option value="warning">Warning</option>
+            <option value="error">Error</option>
+          </select>
+          <details class="option-info">
+            <summary aria-label="About Log Level">i</summary>
+            <p>Choose debug, info, warning, or error logging detail.</p>
+          </details>
+        </div>
+        <div class="run-button-wrapper">
+            <button onclick="run()" class="run-button">Transpile!</button>
+        </div>
       </div>
-      <label class="sr-only" for="pipeline">Logstash pipeline input</label>
-      <textarea id="pipeline" spellcheck="false" aria-describedby="status"></textarea>
-    </section>
+      <p id="run-status" class="run-status" role="status" aria-live="polite" aria-atomic="true">Ready.</p>
+    </div>
 
-    <p id="status" class="status" role="status" aria-live="polite">Ready.</p>
+    <div class="main-layout">
+      <div class="lhs">
+        <h2 class="output-header stdout-header">Logstash Pipeline</h2>
+        <div class="input-card">
+          <div id="input-container">
+            <textarea id="code-input" aria-label="Logstash pipeline input" rows="10" spellcheck="false" oninput="updateHighlight()"
+              onscroll="syncScroll(this, 'highlighted-code')"></textarea>
 
-    <section aria-labelledby="output-heading">
-      <h2 id="output-heading">Elasticsearch ingest pipeline</h2>
-      <pre id="output" tabindex="0">Run the transpiler to see the generated pipeline.</pre>
-    </section>
-  </main>
+            <div id="highlighted-code" aria-hidden="true">
+              <pre><code></code></pre>
+            </div>
+          </div>
+
+          <div class="run-button-wrapper">
+            <button onclick="run()" class="run-button">Transpile!</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="rhs">
+        <div class="output-grid">
+
+          <div class="output-item">
+            <h2 class="output-header stdout-header">Standard Output (stdout) - JSON Formatted</h2>
+            <pre id="stdout-container" class="output-box" tabindex="0" aria-label="Standard output">
+              <code id="stdout-code" class="language-json">No program executed yet.</code>
+            </pre>
+          </div>
+
+          <div class="output-item">
+            <h2 class="output-header stderr-header">Standard Error (stderr)</h2>
+            <pre id="stderr-container" class="output-box" tabindex="0" aria-label="Standard error">
+              <code id="stderr-code" class="language-json">No program executed yet.</code>
+            </pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
 
   <script src="wasm_exec.js"></script>
-  <script src="app.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/ruby.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/json.min.js"></script>
+
+  <script>
+    let go = new Go();
+
+    // Updated element references to target the inner CODE elements
+    const stdoutCodeElement = document.getElementById("stdout-code");
+    const stderrCodeElement = document.getElementById("stderr-code");
+
+    const inputElement = document.getElementById("code-input");
+    const codeElement = document.querySelector('#highlighted-code code');
+
+    function setRunStatus(message, isError = false) {
+      const status = document.getElementById("run-status");
+      status.textContent = message;
+      status.classList.toggle("error", isError);
+    }
+
+    // Store original console functions globally
+    const originalConsoleLog = console.log;
+    const originalConsoleError = console.error;
+
+    // Buffers to collect the entire output stream during execution
+    let stdoutBuffer = "";
+    let stderrBuffer = "";
+
+    // --- Highlight.js Setup ---
+
+function updateHighlight() {
+      const content = inputElement.value + '\n';
+
+      if (content.trim()) {
+        // CHANGE: Force 'ruby' language.
+        // Logstash DSL structure (blocks {}) is closest to Ruby.
+        try {
+          const result = hljs.highlight(content, { language: 'ruby' });
+          codeElement.innerHTML = result.value;
+          codeElement.className = `hljs language-ruby`;
+        } catch (e) {
+          // Fallback if something goes wrong
+          codeElement.textContent = content;
+        }
+      } else {
+        codeElement.innerHTML = '';
+        codeElement.className = '';
+      }
+
+      syncScroll(inputElement, 'highlighted-code');
+    }
+
+    function syncScroll(source, targetId) {
+      const target = document.getElementById(targetId);
+      target.scrollTop = source.scrollTop;
+      target.scrollLeft = source.scrollLeft;
+    }
+
+    // --- I/O CAPTURE AND REDIRECTION ---
+
+    function captureConsole(isEnabled) {
+      if (isEnabled) {
+        stdoutBuffer = "";
+        stderrBuffer = "";
+
+        console.log = function (...args) {
+          const message = args.join(' ') + '\n';
+          stdoutBuffer += message;
+        };
+
+        console.error = function (...args) {
+          const message = args.join(' ') + '\n';
+          stderrBuffer += message;
+        };
+
+      } else {
+        console.log = originalConsoleLog;
+        console.error = originalConsoleError;
+      }
+    }
+
+    function filterAndSeparateStreams(stdoutInput, stderrInput) {
+      const stdoutLines = stdoutInput.split('\n').filter(line => line.trim() !== '');
+      let finalStdoutLines = [];
+      let finalStderrLines = [...stderrInput.split('\n').filter(line => line.trim() !== '')];
+
+      for (const line of stdoutLines) {
+        try {
+          const json = JSON.parse(line);
+          if (json["log.level"]) {
+            finalStderrLines.push(line);
+          } else {
+            finalStdoutLines.push(line);
+          }
+        } catch (e) { // Line not correctly formatted are treated as stderr
+          finalStderrLines.push(line);
+        }
+      }
+
+      return {
+        stdout: finalStdoutLines.join('\n'),
+        stderr: finalStderrLines.join('\n')
+      };
+    }
+
+    // 2. Log Stream Renderer (for stderr)
+    function renderLogStream(targetElement, buffer) {
+        targetElement.innerHTML = "";
+        targetElement.className = "";
+
+        const lines = buffer.split('\n');
+        let lineNumber = 0; // Initialize counter
+
+        if (buffer.trim() === "") {
+            targetElement.textContent = "--- No logs ---";
+            return;
+        }
+
+        lines.forEach(line => {
+            if (line.trim() === "") return;
+
+            lineNumber++; // Increment counter for each line
+
+            const div = document.createElement('div');
+            div.className = 'log-entry';
+
+            try {
+                const json = JSON.parse(line);
+
+                const level = (json["log.level"]).toLowerCase();
+                const { ["log.level"]: ignoredLevel, message, ...details } = json;
+                const suffix = Object.keys(details).length ? ` ${JSON.stringify(details)}` : "";
+                const msg = `[${level.toUpperCase()}] ${message ?? ""}${suffix}`;
+                div.textContent = `${msg}`;
+
+                div.classList.add(`log-level-${level}`);
+            } catch (e) {
+                // Raw text fallback
+                div.textContent = `${line}`;
+                div.classList.add('log-level-info');
+            }
+
+            targetElement.appendChild(div);
+        });
+    }
+
+    function processOutput(targetElement, buffer, formatAsJson) {
+      const trimmedBuffer = buffer.trim();
+
+      // Reset element's Highlight.js state
+      delete targetElement.dataset.highlighted;
+      targetElement.classList.remove('hljs');
+      targetElement.classList.remove('language-json');
+
+      if (trimmedBuffer === "") {
+        targetElement.textContent = `--- No output received. ---`;
+        return;
+      }
+
+      if (formatAsJson) {
+        try {
+          const jsonObject = JSON.parse(trimmedBuffer);
+          targetElement.textContent = JSON.stringify(jsonObject, null, 2);
+        } catch (e) {
+          targetElement.textContent = trimmedBuffer;
+        }
+        targetElement.classList.add('language-json');
+        if (typeof hljs !== 'undefined') {
+          hljs.highlightElement(targetElement);
+        }
+      } else {
+        targetElement.textContent = trimmedBuffer;
+      }
+    }
+
+    // --- RUN FUNCTION ---
+    let isRunning = false;
+    async function run() {
+      if (isRunning) return;
+      isRunning = true;
+      const buttons = document.querySelectorAll('.run-button');
+      buttons.forEach(button => { button.disabled = true; });
+      try {
+        await runTranspiler();
+      } catch (e) {
+        setRunStatus("Transpilation failed. See Standard Error for details.", true);
+      } finally {
+        isRunning = false;
+        buttons.forEach(button => { button.disabled = false; });
+      }
+    }
+
+    async function runTranspiler() {
+      const inlineContent = inputElement.value;
+      setRunStatus("Transpiling…");
+      stdoutCodeElement.textContent = 'Running program... capturing output buffer.';
+      stderrCodeElement.textContent = 'Running program... capturing error buffer.';
+
+      if (go.exited) {
+        go = new Go();
+      }
+
+      let exitCode = 0;
+      go.exit = (code) => {
+        if (code !== 0) {
+          globalThis.fs.writeSync(2, new TextEncoder().encode(String.fromCharCode(10)));
+        }
+        exitCode = code;
+      };
+
+      go.argv = [
+        "baffo",
+        "transpile",
+        "--deal_with_error_locally=" + (document.getElementById("opt-deal-with-error-locally").checked ? "true" : "false"),
+        "--pipeline_threshold=" + document.getElementById("opt-pipeline-threshold").value,
+        "--fidelity=" + (document.getElementById("opt-fidelity").checked ? "true" : "false"),
+        "--add_default_global_on_failure=" + (document.getElementById("opt-default-global-on-failure").checked ? "true" : "false"),
+        "--add_cleanup_processor=" + (document.getElementById("opt-add-cleanup-processor").checked ? "true" : "false"),
+        "--log_level=" + document.getElementById("opt-log-level").value,
+        "--inline=true"
+      ];
+
+      captureConsole(true);
+
+      try {
+        const response = await fetch("app.wasm", { cache: "no-cache" });
+        if (!response.ok) {
+          throw new Error(`Could not load app.wasm (HTTP ${response.status}).`);
+        }
+        const bytes = await response.arrayBuffer();
+        const result = await WebAssembly.instantiate(bytes, go.importObject);
+        globalThis.baffoWASMInput = inlineContent;
+        await go.run(result.instance);
+        if (exitCode !== 0) {
+          throw new Error(`Baffo exited with status ${exitCode}.`);
+        }
+        setRunStatus("Transpilation complete.");
+      } catch (e) {
+        setRunStatus("Transpilation failed. See Standard Error for details.", true);
+        originalConsoleError("Transpilation failed:", e);
+        stderrBuffer += `\n--- Transpilation failed ---\n${e.message}\n`;
+      } finally {
+        delete globalThis.baffoWASMInput;
+        const separated = filterAndSeparateStreams(stdoutBuffer, stderrBuffer);
+        captureConsole(false);
+
+        // Pass the inner CODE elements to the processor
+        processOutput(stdoutCodeElement, separated.stdout, true);
+        // processOutput(stderrCodeElement, separated.stderr, true);
+        renderLogStream(stderrCodeElement, separated.stderr);
+      }
+    }
+
+    // --- Initial Setup Execution ---
+    (function initialSetup() {
+      inputElement.value = "input{\n}\n\nfilter{\n  mutate {\n    add_field => {\n      \"[test]\" => \"foo\"\n    }\n  }\n}\n\noutput{\n}";
+      updateHighlight();
+    })();
+
+    const versionLabel = document.getElementById("version-label");
+    if (versionLabel) {
+      fetch("version.txt", { cache: "no-cache" })
+        .then((response) => {
+          if (!response.ok) {
+            throw new Error(`Could not load version metadata (HTTP ${response.status}).`);
+          }
+          return response.text();
+        })
+        .then((version) => {
+          versionLabel.textContent = `(${version.trim()})`;
+        })
+        .catch(() => {
+          versionLabel.textContent = "(version unavailable)";
+        });
+    }
+
+    const commitLabel = document.getElementById("commit-label");
+    if (commitLabel) {
+      fetch("commit.txt", { cache: "no-cache" })
+        .then((response) => {
+          if (!response.ok) {
+            throw new Error(`Could not load commit metadata (HTTP ${response.status}).`);
+          }
+          return response.text();
+        })
+        .then((commit) => {
+          const fullCommit = commit.trim();
+          if (!fullCommit) return;
+          commitLabel.textContent = ` · ${fullCommit.slice(0, 7)}`;
+          commitLabel.title = fullCommit;
+        })
+        .catch(() => {
+          commitLabel.textContent = " · commit unavailable";
+        });
+    }
+
+    function updateTextInput(val) {
+      document.getElementById('textInput').textContent = val;
+    }
+  </script>
 </body>
+
 </html>
