@@ -1,0 +1,219 @@
+name: Deploy Pages
+
+on:
+  push:
+    branches:
+      - master
+    tags:
+      - 'v[0-9]*'
+  pull_request:
+    branches:
+      - master
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Channel to use for the triggering ref"
+        required: true
+        default: release
+        type: choice
+        options:
+          - release
+          - master
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: baffo-pages-validation-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: "1.27.5"
+
+      - name: Test
+        run: go test ./...
+
+      - name: Build static site
+        run: ./site/scripts/build_site.sh
+        env:
+          BAFFO_CHANNEL: master
+          BAFFO_VERSION: ${{ github.ref_name }}
+
+      - name: Test large WASM input
+        run: node site/scripts/test_wasm.js
+
+  publish:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    # Every publish artifact contains both channels. Replacing a pending publish
+    # therefore cannot discard either the release or the master preview.
+    concurrency:
+      group: baffo-pages-publish
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out refs
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: "1.27.5"
+
+      - name: Configure deployment
+        id: configuration
+        shell: bash
+        env:
+          DISPATCH_CHANNEL: ${{ github.event.inputs.channel }}
+        run: |
+          # A tag is usable only when it contains the complete browser tooling
+          # and the same input protocol as the current frontend.
+          is_compatible() {
+            local tag="$1"
+            git cat-file -e "${tag}:site/scripts/build_site.sh" 2>/dev/null &&
+            git cat-file -e "${tag}:site/index.html" 2>/dev/null &&
+            git cat-file -e "${tag}:site/app.js" 2>/dev/null &&
+            git cat-file -e "${tag}:cmd/baffo/args_wasm.go" 2>/dev/null &&
+            git cat-file -e "${tag}:cmd/baffo/args_native.go" 2>/dev/null &&
+            [[ "$(git show "${tag}:cmd/baffo/main.go" 2>/dev/null)" == *"configureArgs()"* ]] &&
+            [[ "$(git show "${tag}:internal/app/transpile.go" 2>/dev/null)" == *'"inline"'* ]] &&
+            [[ "$(git show "${tag}:site/app.js" 2>/dev/null)" == *"baffoWASMInput"* ]]
+          }
+
+          candidate=""
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            channel="${DISPATCH_CHANNEL}"
+            if [[ "${channel}" != "release" && "${channel}" != "master" ]]; then
+              echo "Invalid deployment channel: ${channel}" >&2
+              exit 1
+            fi
+            if [[ "${channel}" == "release" && "${GITHUB_REF_TYPE}" != "tag" ]]; then
+              echo "Select a tag ref when publishing the release channel." >&2
+              exit 1
+            fi
+            if [[ "${channel}" == "master" && "${GITHUB_REF_NAME}" != "master" ]]; then
+              echo "Select the master ref when publishing the master channel." >&2
+              exit 1
+            fi
+            if [[ "${channel}" == "release" ]]; then
+              candidate="${GITHUB_REF_NAME}"
+            fi
+          elif [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            candidate="${GITHUB_REF_NAME}"
+          fi
+
+          release_channel="release"
+          release_ref=""
+          release_version=""
+          if [[ -n "${candidate}" ]] && is_compatible "${candidate}"; then
+            release_ref="${candidate}"
+            release_version="${candidate}"
+          else
+            if [[ -n "${candidate}" ]]; then
+              echo "Tag ${candidate} is not browser-compatible; selecting another release." >&2
+            fi
+            while IFS= read -r tag; do
+              if is_compatible "${tag}"; then
+                release_ref="${tag}"
+                release_version="${tag}"
+                break
+              fi
+            done < <(git tag --list 'v[0-9]*' --sort=-version:refname)
+          fi
+
+          if [[ -z "${release_ref}" ]]; then
+            if ! is_compatible "refs/remotes/origin/master"; then
+              echo "No compatible release tag and master lacks the browser tooling." >&2
+              exit 1
+            fi
+            # Bootstrap transparently until the first compatible release is tagged.
+            release_channel="bootstrap"
+            release_ref="master"
+            release_version="bootstrap"
+          fi
+
+          {
+            echo "release_channel=${release_channel}"
+            echo "release_ref=${release_ref}"
+            echo "release_version=${release_version}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Check out release source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.configuration.outputs.release_ref }}
+          path: source/release
+          fetch-depth: 1
+
+      - name: Check out master source
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          path: source/master
+          fetch-depth: 1
+
+      - name: Test release source
+        working-directory: source/release
+        run: go test ./...
+
+      - name: Test master source
+        working-directory: source/master
+        run: go test ./...
+
+      - name: Build combined Pages artifact
+        shell: bash
+        env:
+          RELEASE_CHANNEL: ${{ steps.configuration.outputs.release_channel }}
+          RELEASE_VERSION: ${{ steps.configuration.outputs.release_version }}
+        run: |
+          rm -rf dist/pages
+          mkdir -p dist/pages/master
+          (
+            cd source/release
+            BAFFO_CHANNEL="${RELEASE_CHANNEL}" BAFFO_VERSION="${RELEASE_VERSION}" \
+              ./site/scripts/build_site.sh
+          )
+          (
+            cd source/master
+            BAFFO_CHANNEL=master BAFFO_VERSION=master \
+              ./site/scripts/build_site.sh
+          )
+          cp -R source/release/dist/site/. dist/pages/
+          cp -R source/master/dist/site/. dist/pages/master/
+
+          test -f dist/pages/index.html
+          test -f dist/pages/master/index.html
+          test -f dist/pages/app.wasm
+          test -f dist/pages/master/app.wasm
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/pages
+          include-hidden-files: true
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
