@@ -353,8 +353,8 @@ function updateHighlight() {
           throw new Error(`Baffo exited with status ${exitCode}.`);
         }
       } catch (e) {
-        originalConsoleError("WASM Execution Error (Fatal):", e);
-        stderrBuffer += `\n--- WASM RUNTIME ERROR (Fatal Crash) ---\n${e.message}\n`;
+        originalConsoleError("Transpilation failed:", e);
+        stderrBuffer += `\n--- Transpilation failed ---\n${e.message}\n`;
       } finally {
         delete globalThis.baffoWASMInput;
         const separated = filterAndSeparateStreams(stdoutBuffer, stderrBuffer);
