@@ -296,3 +296,12 @@ html, body {
   border-left-color: #f48771;
   background-color: rgba(244, 135, 113, 0.1);
 }
+
+.run-status {
+  margin: 8px 0 0;
+  color: #aaa;
+  font-size: 0.85rem;
+}
+.run-status.error {
+  color: #f48771;
+}

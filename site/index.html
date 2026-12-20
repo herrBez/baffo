@@ -81,6 +81,7 @@
             <button onclick="run()" class="run-button">Transpile!</button>
         </div>
       </div>
+      <p id="run-status" class="run-status" role="status" aria-live="polite" aria-atomic="true">Ready.</p>
     </div>
 
     <div class="main-layout">
@@ -140,6 +141,12 @@
 
     const inputElement = document.getElementById("code-input");
     const codeElement = document.querySelector('#highlighted-code code');
+
+    function setRunStatus(message, isError = false) {
+      const status = document.getElementById("run-status");
+      status.textContent = message;
+      status.classList.toggle("error", isError);
+    }
 
     // Store original console functions globally
     const originalConsoleLog = console.log;
@@ -305,6 +312,8 @@ function updateHighlight() {
       buttons.forEach(button => { button.disabled = true; });
       try {
         await runTranspiler();
+      } catch (e) {
+        setRunStatus("Transpilation failed. See Standard Error for details.", true);
       } finally {
         isRunning = false;
         buttons.forEach(button => { button.disabled = false; });
@@ -313,6 +322,7 @@ function updateHighlight() {
 
     async function runTranspiler() {
       const inlineContent = inputElement.value;
+      setRunStatus("Transpiling…");
       stdoutCodeElement.textContent = 'Running program... capturing output buffer.';
       stderrCodeElement.textContent = 'Running program... capturing error buffer.';
 
@@ -354,7 +364,9 @@ function updateHighlight() {
         if (exitCode !== 0) {
           throw new Error(`Baffo exited with status ${exitCode}.`);
         }
+        setRunStatus("Transpilation complete.");
       } catch (e) {
+        setRunStatus("Transpilation failed. See Standard Error for details.", true);
         originalConsoleError("Transpilation failed:", e);
         stderrBuffer += `\n--- Transpilation failed ---\n${e.message}\n`;
       } finally {
