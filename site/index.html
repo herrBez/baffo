@@ -171,6 +171,7 @@ function updateHighlight() {
     function syncScroll(source, targetId) {
       const target = document.getElementById(targetId);
       target.scrollTop = source.scrollTop;
+      target.scrollLeft = source.scrollLeft;
     }
 
     // --- I/O CAPTURE AND REDIRECTION ---
