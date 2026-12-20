@@ -141,7 +141,7 @@ jobs:
           fi
 
           if [[ -z "${release_ref}" ]]; then
-            if ! is_compatible "master"; then
+            if ! is_compatible "refs/remotes/origin/master"; then
               echo "No compatible release tag and master lacks the browser tooling." >&2
               exit 1
             fi
