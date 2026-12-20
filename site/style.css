@@ -34,6 +34,10 @@ html, body {
   z-index: 10;
 }
 
+.header a {
+  color: #7dd3fc;
+}
+
 .header h1 { margin: 0; font-size: 1.5rem; color: #fff; }
 .header h2 { margin: 5px 0 15px 0; font-size: 0.9rem; font-weight: 400; color: #aaa; }
 
