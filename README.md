@@ -20,13 +20,14 @@ You can try out the tool online at https://herrbez.github.io/baffo/. Simply past
 see the conversion in action.
 
 The browser demo is deployed by **Deploy Pages** using GitHub Actions Pages artifacts.
-`/` serves the release tag being deployed, and `/master/` serves the `master` preview.
-Every publish builds both channels into one artifact. Tag pushes deploy the pushed tag;
-master pushes select the highest `v*` tag for `/`. Pull requests validate the build
-without deploying. Manual dispatches can select a channel, using a tag ref for the
-release channel or the `master` ref for the master channel. GitHub Pages must be
-configured with **GitHub Actions** as its publishing source; the `gh-pages` branch is
-not used for deployment.
+`/` serves the selected release tag, and `/master/` serves the `master` preview. Every
+publish builds both channels into one artifact. Tag selection requires the site tooling,
+`--inline` support, and the WASM input adapter; incompatible historical tags are never
+built. If no compatible tag exists, `/` uses a clearly labelled master bootstrap until
+the first compatible release is tagged. Pull requests validate without deploying.
+Manual dispatches can select a channel, using a tag ref for release or `master` for the
+master channel. GitHub Pages must use **GitHub Actions** as its publishing source; the
+`gh-pages` branch is not used for deployment.
 
 For more advanced usage—such as converting multiple pipelines or integrating into your workflow—install baffo locally.
 

@@ -69,7 +69,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Check out current source
+      - name: Check out refs
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -85,91 +85,120 @@ jobs:
         env:
           DISPATCH_CHANNEL: ${{ github.event.inputs.channel }}
         run: |
+          # A tag is usable only when it contains the complete browser tooling
+          # and the same input protocol as the current frontend.
+          is_compatible() {
+            local tag="$1"
+            git cat-file -e "${tag}:site/scripts/build_site.sh" 2>/dev/null &&
+            git cat-file -e "${tag}:site/index.html" 2>/dev/null &&
+            git cat-file -e "${tag}:site/app.js" 2>/dev/null &&
+            git cat-file -e "${tag}:cmd/baffo/args_wasm.go" 2>/dev/null &&
+            git cat-file -e "${tag}:cmd/baffo/args_native.go" 2>/dev/null &&
+            [[ "$(git show "${tag}:cmd/baffo/main.go" 2>/dev/null)" == *"configureArgs()"* ]] &&
+            [[ "$(git show "${tag}:internal/app/transpile.go" 2>/dev/null)" == *'"inline"'* ]] &&
+            [[ "$(git show "${tag}:site/app.js" 2>/dev/null)" == *"baffoWASMInput"* ]]
+          }
+
+          candidate=""
           if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
-            current_channel="${DISPATCH_CHANNEL}"
-            if [[ "${current_channel}" != "release" && "${current_channel}" != "master" ]]; then
-              echo "Invalid deployment channel: ${current_channel}" >&2
+            channel="${DISPATCH_CHANNEL}"
+            if [[ "${channel}" != "release" && "${channel}" != "master" ]]; then
+              echo "Invalid deployment channel: ${channel}" >&2
               exit 1
             fi
-            if [[ "${current_channel}" == "release" && "${GITHUB_REF_TYPE}" != "tag" ]]; then
+            if [[ "${channel}" == "release" && "${GITHUB_REF_TYPE}" != "tag" ]]; then
               echo "Select a tag ref when publishing the release channel." >&2
               exit 1
             fi
-            if [[ "${current_channel}" == "master" && "${GITHUB_REF_NAME}" != "master" ]]; then
+            if [[ "${channel}" == "master" && "${GITHUB_REF_NAME}" != "master" ]]; then
               echo "Select the master ref when publishing the master channel." >&2
               exit 1
             fi
+            if [[ "${channel}" == "release" ]]; then
+              candidate="${GITHUB_REF_NAME}"
+            fi
           elif [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
-            current_channel="release"
-          else
-            current_channel="master"
+            candidate="${GITHUB_REF_NAME}"
           fi
 
-          current_version="${GITHUB_REF_NAME}"
-          if [[ "${current_channel}" == "release" ]]; then
-            other_channel="master"
-            other_ref="master"
-            other_version="master"
+          release_channel="release"
+          release_ref=""
+          release_version=""
+          if [[ -n "${candidate}" ]] && is_compatible "${candidate}"; then
+            release_ref="${candidate}"
+            release_version="${candidate}"
           else
-            other_channel="release"
-            other_ref="$(git tag --list 'v[0-9]*' --sort=-version:refname | sed -n '1p')"
-            if [[ -z "${other_ref}" ]]; then
-              echo "No v* tags found; cannot build the release channel." >&2
+            if [[ -n "${candidate}" ]]; then
+              echo "Tag ${candidate} is not browser-compatible; selecting another release." >&2
+            fi
+            while IFS= read -r tag; do
+              if is_compatible "${tag}"; then
+                release_ref="${tag}"
+                release_version="${tag}"
+                break
+              fi
+            done < <(git tag --list 'v[0-9]*' --sort=-version:refname)
+          fi
+
+          if [[ -z "${release_ref}" ]]; then
+            if ! is_compatible "master"; then
+              echo "No compatible release tag and master lacks the browser tooling." >&2
               exit 1
             fi
-            other_version="${other_ref}"
+            # Bootstrap transparently until the first compatible release is tagged.
+            release_channel="bootstrap"
+            release_ref="master"
+            release_version="bootstrap"
           fi
 
           {
-            echo "current_channel=${current_channel}"
-            echo "other_channel=${other_channel}"
-            echo "other_ref=${other_ref}"
-            echo "current_version=${current_version}"
-            echo "other_version=${other_version}"
+            echo "release_channel=${release_channel}"
+            echo "release_ref=${release_ref}"
+            echo "release_version=${release_version}"
           } >> "${GITHUB_OUTPUT}"
 
-      - name: Test current source
-        run: go test ./...
-
-      - name: Check out other channel
+      - name: Check out release source
         uses: actions/checkout@v4
         with:
-          ref: ${{ steps.configuration.outputs.other_ref }}
-          path: source/other
+          ref: ${{ steps.configuration.outputs.release_ref }}
+          path: source/release
           fetch-depth: 1
 
-      - name: Test other source
-        working-directory: source/other
+      - name: Check out master source
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          path: source/master
+          fetch-depth: 1
+
+      - name: Test release source
+        working-directory: source/release
+        run: go test ./...
+
+      - name: Test master source
+        working-directory: source/master
         run: go test ./...
 
       - name: Build combined Pages artifact
         shell: bash
         env:
-          CURRENT_CHANNEL: ${{ steps.configuration.outputs.current_channel }}
-          OTHER_CHANNEL: ${{ steps.configuration.outputs.other_channel }}
-          CURRENT_VERSION: ${{ steps.configuration.outputs.current_version }}
-          OTHER_VERSION: ${{ steps.configuration.outputs.other_version }}
+          RELEASE_CHANNEL: ${{ steps.configuration.outputs.release_channel }}
+          RELEASE_VERSION: ${{ steps.configuration.outputs.release_version }}
         run: |
           rm -rf dist/pages
-          mkdir -p dist/pages
-
-          BAFFO_CHANNEL="${CURRENT_CHANNEL}" BAFFO_VERSION="${CURRENT_VERSION}" \
-            ./site/scripts/build_site.sh
+          mkdir -p dist/pages/master
           (
-            cd source/other
-            BAFFO_CHANNEL="${OTHER_CHANNEL}" BAFFO_VERSION="${OTHER_VERSION}" \
+            cd source/release
+            BAFFO_CHANNEL="${RELEASE_CHANNEL}" BAFFO_VERSION="${RELEASE_VERSION}" \
               ./site/scripts/build_site.sh
           )
-
-          if [[ "${CURRENT_CHANNEL}" == "release" ]]; then
-            cp -R dist/site/. dist/pages/
-            mkdir -p dist/pages/master
-            cp -R source/other/dist/site/. dist/pages/master/
-          else
-            cp -R source/other/dist/site/. dist/pages/
-            mkdir -p dist/pages/master
-            cp -R dist/site/. dist/pages/master/
-          fi
+          (
+            cd source/master
+            BAFFO_CHANNEL=master BAFFO_VERSION=master \
+              ./site/scripts/build_site.sh
+          )
+          cp -R source/release/dist/site/. dist/pages/
+          cp -R source/master/dist/site/. dist/pages/master/
 
           test -f dist/pages/index.html
           test -f dist/pages/master/index.html

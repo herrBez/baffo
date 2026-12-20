@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build a self-contained static site for either the release or master channel.
-# BAFFO_CHANNEL=release|master (default: release)
+# BAFFO_CHANNEL=release|master|bootstrap (default: release)
 # BAFFO_VERSION overrides the version displayed by the page (default: dev).
 set -euo pipefail
 
@@ -24,6 +24,11 @@ case "${channel}" in
     release_href="../"
     master_href="./"
     channel_label="Master preview"
+    ;;
+  bootstrap)
+    release_href="./"
+    master_href="master/"
+    channel_label="Bootstrap (master)"
     ;;
   *)
     printf 'error: BAFFO_CHANNEL must be release or master, got %s\n' "${channel}" >&2
