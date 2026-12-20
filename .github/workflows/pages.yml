@@ -95,7 +95,8 @@ jobs:
             git cat-file -e "${tag}:cmd/baffo/args_native.go" 2>/dev/null &&
             [[ "$(git show "${tag}:cmd/baffo/main.go" 2>/dev/null)" == *"configureArgs()"* ]] &&
             [[ "$(git show "${tag}:internal/app/transpile.go" 2>/dev/null)" == *'"inline"'* ]] &&
-            [[ "$(git show "${tag}:site/index.html" 2>/dev/null)" == *"baffoWASMInput"* ]]
+            { [[ "$(git show "${tag}:site/index.html" 2>/dev/null)" == *"baffoWASMInput"* ]] ||
+              [[ "$(git show "${tag}:site/app.js" 2>/dev/null)" == *"baffoWASMInput"* ]]; }
           }
 
           candidate=""
