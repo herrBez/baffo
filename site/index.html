@@ -21,7 +21,7 @@
     <div class="header">
       <h1>Baffo</h1>
       <h2>Transpile Logstash Pipelines to Elasticsearch Ingest Pipelines</h2>
-      <p id="channel-label">__CHANNEL_LABEL__</p>
+      <p id="channel-label">__CHANNEL_LABEL__ <span id="version-label" class="version-label"></span></p>
       <nav aria-label="Baffo builds">
         <a id="release-link" href="__RELEASE_HREF__">Latest release</a>
         <a id="master-link" href="__MASTER_HREF__">Master preview</a>
@@ -410,6 +410,23 @@ function updateHighlight() {
       inputElement.value = "input{\n}\n\nfilter{\n  mutate {\n    add_field => {\n      \"[test]\" => \"foo\"\n    }\n  }\n}\n\noutput{\n}";
       updateHighlight();
     })();
+
+    const versionLabel = document.getElementById("version-label");
+    if (versionLabel) {
+      fetch("version.txt", { cache: "no-cache" })
+        .then((response) => {
+          if (!response.ok) {
+            throw new Error(`Could not load version metadata (HTTP ${response.status}).`);
+          }
+          return response.text();
+        })
+        .then((version) => {
+          versionLabel.textContent = `(${version.trim()})`;
+        })
+        .catch(() => {
+          versionLabel.textContent = "(version unavailable)";
+        });
+    }
 
     function updateTextInput(val) {
       document.getElementById('textInput').textContent = val;
