@@ -34,6 +34,10 @@
             <input type="checkbox" id="opt-fidelity">
             Fidelity Mode
           </label>
+          <details class="option-info">
+            <summary aria-label="About Fidelity Mode">i</summary>
+            <p>Try to preserve if/else semantics, potentially producing less idiomatic output.</p>
+          </details>
         </div>
 
         <div class="toolbar-item">
@@ -41,6 +45,10 @@
             <input type="checkbox" id="opt-deal-with-error-locally">
             Deal With Errors Locally
           </label>
+          <details class="option-info">
+            <summary aria-label="About Deal With Errors Locally">i</summary>
+            <p>Add tag_on_failure locally like Logstash instead of failing the entire pipeline.</p>
+          </details>
         </div>
 
         <div class="toolbar-item">
@@ -48,6 +56,10 @@
             <input type="checkbox" id="opt-default-global-on-failure" checked>
             Add Default Global On Failure
           </label>
+          <details class="option-info">
+            <summary aria-label="About Add Default Global On Failure">i</summary>
+            <p>Add a default on_failure handler to the main pipeline.</p>
+          </details>
         </div>
 
 
@@ -56,6 +68,10 @@
             <input type="checkbox" id="opt-add-cleanup-processor" checked>
             Add Cleanup Processor
           </label>
+          <details class="option-info">
+            <summary aria-label="About Add Cleanup Processor">i</summary>
+            <p>Remove temporary fields and @metadata after transpilation.</p>
+          </details>
         </div>
 
         <div class="toolbar-item">
@@ -65,6 +81,10 @@
           <input type="range" id="opt-pipeline-threshold" name="opt-pipeline-threshold" min="1" max="10" value="4"
             onchange="updateTextInput(this.value);">
           <span id="textInput">4</span>
+          <details class="option-info">
+            <summary aria-label="About Pipeline Threshold">i</summary>
+            <p>Control when conditions are computed once and reused, from 1 to 10.</p>
+          </details>
         </div>
 
 
@@ -76,6 +96,10 @@
             <option value="warning">Warning</option>
             <option value="error">Error</option>
           </select>
+          <details class="option-info">
+            <summary aria-label="About Log Level">i</summary>
+            <p>Choose debug, info, warning, or error logging detail.</p>
+          </details>
         </div>
         <div class="run-button-wrapper">
             <button onclick="run()" class="run-button">Transpile!</button>
