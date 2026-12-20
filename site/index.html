@@ -275,15 +275,12 @@ function updateHighlight() {
       if (formatAsJson) {
         try {
           const jsonObject = JSON.parse(trimmedBuffer);
-          const formattedJson = JSON.stringify(jsonObject, null, 2);
-
-          targetElement.textContent = formattedJson;
-          targetElement.classList.add('language-json');
-          hljs.highlightElement(targetElement);
-
+          targetElement.textContent = JSON.stringify(jsonObject, null, 2);
         } catch (e) {
           targetElement.textContent = trimmedBuffer;
-          targetElement.classList.add('language-json');
+        }
+        targetElement.classList.add('language-json');
+        if (typeof hljs !== 'undefined') {
           hljs.highlightElement(targetElement);
         }
       } else {
