@@ -21,7 +21,7 @@
     <div class="header">
       <h1>Baffo</h1>
       <h2>Transpile Logstash Pipelines to Elasticsearch Ingest Pipelines</h2>
-      <p id="channel-label">__CHANNEL_LABEL__ <span id="version-label" class="version-label"></span></p>
+      <p id="channel-label">__CHANNEL_LABEL__ <span id="version-label" class="version-label"></span><span id="commit-label" class="commit-label"></span></p>
       <nav aria-label="Baffo builds">
         <a id="release-link" href="__RELEASE_HREF__">Latest release</a>
         <a id="master-link" href="__MASTER_HREF__">Master preview</a>
@@ -425,6 +425,26 @@ function updateHighlight() {
         })
         .catch(() => {
           versionLabel.textContent = "(version unavailable)";
+        });
+    }
+
+    const commitLabel = document.getElementById("commit-label");
+    if (commitLabel) {
+      fetch("commit.txt", { cache: "no-cache" })
+        .then((response) => {
+          if (!response.ok) {
+            throw new Error(`Could not load commit metadata (HTTP ${response.status}).`);
+          }
+          return response.text();
+        })
+        .then((commit) => {
+          const fullCommit = commit.trim();
+          if (!fullCommit) return;
+          commitLabel.textContent = ` · ${fullCommit.slice(0, 7)}`;
+          commitLabel.title = fullCommit;
+        })
+        .catch(() => {
+          commitLabel.textContent = " · commit unavailable";
         });
     }
 

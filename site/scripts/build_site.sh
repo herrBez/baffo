@@ -2,12 +2,19 @@
 # Build a self-contained static site for either the release or master channel.
 # BAFFO_CHANNEL=release|master|bootstrap (default: release)
 # BAFFO_VERSION overrides the version displayed by the page (default: dev).
+# BAFFO_COMMIT overrides the commit displayed by the page (default: Git HEAD).
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 out_dir="${repo_root}/dist/site"
 version="${BAFFO_VERSION:-dev}"
 channel="${BAFFO_CHANNEL:-release}"
+
+if [[ -n "${BAFFO_COMMIT:-}" ]]; then
+  commit="${BAFFO_COMMIT}"
+else
+  commit="$(git -C "${repo_root}" rev-parse HEAD 2>/dev/null || printf 'unknown')"
+fi
 
 if [[ $# -ne 0 ]]; then
   printf 'Usage: %s\n' "${0##*/}" >&2
@@ -68,6 +75,7 @@ cp "${repo_root}/site/style.css" \
   "${out_dir}/"
 cp "${wasm_exec}" "${out_dir}/wasm_exec.js"
 printf '%s\n' "${version}" > "${out_dir}/version.txt"
+printf '%s\n' "${commit}" > "${out_dir}/commit.txt"
 # Toolchain files can be read-only; the publish step must be able to overwrite them.
 chmod u+w "${out_dir}/app.wasm" "${out_dir}/wasm_exec.js"
 : > "${out_dir}/.nojekyll"

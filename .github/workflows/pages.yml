@@ -189,12 +189,12 @@ jobs:
           mkdir -p dist/pages/master
           (
             cd source/release
-            BAFFO_CHANNEL="${RELEASE_CHANNEL}" BAFFO_VERSION="${RELEASE_VERSION}" \
+            BAFFO_CHANNEL="${RELEASE_CHANNEL}" BAFFO_VERSION="${RELEASE_VERSION}" BAFFO_COMMIT="$(git rev-parse HEAD)" \
               ./site/scripts/build_site.sh
           )
           (
             cd source/master
-            BAFFO_CHANNEL=master BAFFO_VERSION=master \
+            BAFFO_CHANNEL=master BAFFO_VERSION=master BAFFO_COMMIT="$(git rev-parse HEAD)" \
               ./site/scripts/build_site.sh
           )
           cp -R source/release/dist/site/. dist/pages/
