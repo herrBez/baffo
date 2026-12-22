@@ -122,7 +122,8 @@ func (t Transpile) MyIteration(root []ast.BranchOrPlugin, constraint Constraints
 			currentConstraints = AddCondToConstraint(constraint, ast.NewCondition(ast.NewNegativeConditionExpression(NotOperator, block.IfBlock.Condition)))
 
 			for i := range block.ElseIfBlock {
-				tmp_ip = NewIngestPipeline(fmt.Sprintf("%s-elif-%d", branchName, i))
+				elif_pipeline_name := fmt.Sprintf("%s-elif-%d", branchName, i)
+				tmp_ip = NewIngestPipeline(elif_pipeline_name)
 
 				t.MyIteration(block.ElseIfBlock[i].Block, NewConstraintLiteral(), applyPluginsFunc, &tmp_ip)
 
@@ -134,7 +135,7 @@ func (t Transpile) MyIteration(root []ast.BranchOrPlugin, constraint Constraints
 				if !t.fidelity {
 					cond = transpileConstraint(currentConstraints)
 				} else {
-					cond = new(fmt.Sprintf("ctx.%s['%s-elseif-%d']", TRANSPILER_PREFIX, branchName, i))
+					cond = new(fmt.Sprintf("ctx.%s['%s']", TRANSPILER_PREFIX, elif_pipeline_name))
 				}
 
 				t.mergeWithIPFidelity(ip, tmp_ip, cond)
