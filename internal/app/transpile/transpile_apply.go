@@ -46,6 +46,9 @@ func (t Transpile) MyIteration(root []ast.BranchOrPlugin, constraint Constraints
 		case ast.Branch:
 			branchName := fmt.Sprintf("%s-branch-%d", ip.Name, c.iter.index)
 
+			if_pipeline_name := fmt.Sprintf("%s-if", branchName)
+			else_pipeline_name := fmt.Sprintf("%s-else", branchName)
+
 			currentConstraints := constraint
 
 			NotOperator := ast.BooleanOperator{
@@ -68,23 +71,25 @@ func (t Transpile) MyIteration(root []ast.BranchOrPlugin, constraint Constraints
 			baseConstraint = transpileConstraint(currentConstraints)
 
 			if baseConstraint != nil {
-				script = script + fmt.Sprintf("field('%s.%s-if').set(%s);\n", TRANSPILER_PREFIX, branchName, *baseConstraint)
+				script = script + fmt.Sprintf("field('%s.%s').set(%s);\n", TRANSPILER_PREFIX, if_pipeline_name, *baseConstraint)
 			}
 
 			currentConstraints = AddCondToConstraint(constraint, ast.NewCondition(ast.NewNegativeConditionExpression(NotOperator, block.IfBlock.Condition)))
 
+			elif_pipeline_names := make([]string, len(block.ElseIfBlock))
 			for i := range block.ElseIfBlock {
+				elif_pipeline_names[i] = fmt.Sprintf("%s-elif-%d", branchName, i)
 
 				oldConstraints := currentConstraints
 				currentConstraints = AddCondToConstraint(oldConstraints, block.ElseIfBlock[i].Condition)
 
-				script = script + fmt.Sprintf("field('%s.%s-elif-%d').set(%s);\n", TRANSPILER_PREFIX, branchName, i, *transpileConstraint(currentConstraints))
+				script = script + fmt.Sprintf("field('%s.%s').set(%s);\n", TRANSPILER_PREFIX, elif_pipeline_names[i], *transpileConstraint(currentConstraints))
 
 				currentConstraints = AddCondToConstraint(oldConstraints, ast.NewCondition(ast.NewNegativeConditionExpression(NotOperator, block.ElseIfBlock[i].Condition)))
 
 			}
 
-			script = script + fmt.Sprintf("field('%s.%s-else').set(%s);", TRANSPILER_PREFIX, branchName, *transpileConstraint(currentConstraints))
+			script = script + fmt.Sprintf("field('%s.%s').set(%s);", TRANSPILER_PREFIX, else_pipeline_name, *transpileConstraint(currentConstraints))
 
 			if t.fidelity {
 				ip.Processors = append(ip.Processors, ScriptProcessor{
@@ -99,7 +104,7 @@ func (t Transpile) MyIteration(root []ast.BranchOrPlugin, constraint Constraints
 			oldConstraints = constraint
 			currentConstraints = AddCondToConstraint(oldConstraints, block.IfBlock.Condition)
 
-			tmp_ip := NewIngestPipeline(fmt.Sprintf("%s-if", branchName))
+			tmp_ip := NewIngestPipeline(if_pipeline_name)
 
 			t.MyIteration(block.IfBlock.Block, NewConstraintLiteral(), applyPluginsFunc, &tmp_ip)
 
@@ -108,7 +113,7 @@ func (t Transpile) MyIteration(root []ast.BranchOrPlugin, constraint Constraints
 			if !t.fidelity {
 				cond = transpileConstraint(currentConstraints)
 			} else {
-				cond = new(fmt.Sprintf("ctx.%s['%s-if']", TRANSPILER_PREFIX, branchName))
+				cond = new(fmt.Sprintf("ctx.%s['%s']", TRANSPILER_PREFIX, if_pipeline_name))
 			}
 
 			// mergeWithIP(ip, tmp_ip, currentConstraints, t.threshold)
@@ -122,8 +127,7 @@ func (t Transpile) MyIteration(root []ast.BranchOrPlugin, constraint Constraints
 			currentConstraints = AddCondToConstraint(constraint, ast.NewCondition(ast.NewNegativeConditionExpression(NotOperator, block.IfBlock.Condition)))
 
 			for i := range block.ElseIfBlock {
-				elif_pipeline_name := fmt.Sprintf("%s-elif-%d", branchName, i)
-				tmp_ip = NewIngestPipeline(elif_pipeline_name)
+				tmp_ip = NewIngestPipeline(elif_pipeline_names[i])
 
 				t.MyIteration(block.ElseIfBlock[i].Block, NewConstraintLiteral(), applyPluginsFunc, &tmp_ip)
 
@@ -135,7 +139,7 @@ func (t Transpile) MyIteration(root []ast.BranchOrPlugin, constraint Constraints
 				if !t.fidelity {
 					cond = transpileConstraint(currentConstraints)
 				} else {
-					cond = new(fmt.Sprintf("ctx.%s['%s']", TRANSPILER_PREFIX, elif_pipeline_name))
+					cond = new(fmt.Sprintf("ctx.%s['%s']", TRANSPILER_PREFIX, elif_pipeline_names[i]))
 				}
 
 				t.mergeWithIPFidelity(ip, tmp_ip, cond)
@@ -146,13 +150,13 @@ func (t Transpile) MyIteration(root []ast.BranchOrPlugin, constraint Constraints
 
 			// Else
 			// else condition = "inherited + negate if condition + for 1..N negate else if $i condition"
-			tmp_ip = NewIngestPipeline(fmt.Sprintf("%s-else", branchName))
+			tmp_ip = NewIngestPipeline(else_pipeline_name)
 			t.MyIteration(block.ElseBlock.Block, NewConstraintLiteral(), applyPluginsFunc, &tmp_ip)
 
 			if !t.fidelity {
 				cond = transpileConstraint(currentConstraints)
 			} else {
-				cond = new(fmt.Sprintf("ctx.%s['%s-else']", TRANSPILER_PREFIX, branchName))
+				cond = new(fmt.Sprintf("ctx.%s['%s']", TRANSPILER_PREFIX, else_pipeline_name))
 			}
 			// mergeWithIP(ip, tmp_ip, currentConstraints, t.threshold)
 			t.mergeWithIPFidelity(ip, tmp_ip, cond)
