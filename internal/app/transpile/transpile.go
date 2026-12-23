@@ -572,6 +572,12 @@ func DealWithTagOnFailure(attr ast.Attribute, id string, t Transpile) []IngestPr
 	if !t.deal_with_error_locally {
 		return []IngestProcessor{}
 	}
+	tag_on_failure_values := getArrayStringAttributes(attr)
+
+	// The tag on failure array can be explictly set to '[]', so it's effectively a noop
+	if len(tag_on_failure_values) == 0 {
+		return []IngestProcessor{}
+	}
 	return []IngestProcessor{AppendProcessor{
 		Field: "tags",
 		Value: getArrayStringAttributes(attr),
