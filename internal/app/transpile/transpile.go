@@ -575,7 +575,7 @@ func DealWithTagOnFailure(attr ast.Attribute, id string, t Transpile) []IngestPr
 	return []IngestProcessor{AppendProcessor{
 		Field: "tags",
 		Value: getArrayStringAttributes(attr),
-	}.WithDescription("Append Tag on Failure").WithTag(fmt.Sprintf("append-tag-%s", id))}
+	}.WithDescription("Append tag on failure").WithTag(fmt.Sprintf("append-tag-%s", id))}
 }
 
 var CommonAttributes = []string{"add_field", "remove_field", "add_tag", "id", "enable_metric", "periodic_flush", "remove_tag"}
@@ -966,12 +966,11 @@ func DealWithDate(plugin ast.Plugin, id string, t Transpile) ([]IngestProcessor,
 			}
 		default:
 			log.Warn().Msgf("Attribute '%s' is currently not supported", attr.Name())
-
 		}
 	}
-	// Add _kv_filter_error
+	// Add _dateparsefailure
 	if len(onFailureProcessors) == 0 {
-		onFailureProcessors = DealWithTagOnFailure(ast.NewArrayAttribute("tag_on_failure", ast.NewStringAttribute("", "_date_parse_failure", ast.DoubleQuoted)), id, t)
+		onFailureProcessors = DealWithTagOnFailure(ast.NewArrayAttribute("tag_on_failure", ast.NewStringAttribute("", "_dateparsefailure", ast.DoubleQuoted)), id, t)
 	}
 
 	ingestProcessors = append(ingestProcessors, proc)
@@ -1008,7 +1007,7 @@ func DealWithGeoIP(plugin ast.Plugin, id string, t Transpile) ([]IngestProcessor
 	}
 
 	// Add _grok_parse_failure
-	if len(gp.OnFailure) == 0 {
+	if len(onFailurePorcessors) == 0 {
 		onFailurePorcessors = DealWithTagOnFailure(ast.NewArrayAttribute("tag_on_failure", ast.NewStringAttribute("", "_geoip_lookup_failure", ast.DoubleQuoted)), id, t)
 	}
 
@@ -1314,8 +1313,8 @@ func DealWithGrok(plugin ast.Plugin, id string, t Transpile) ([]IngestProcessor,
 	}
 
 	// Add _grok_parse_failure
-	if len(gp.OnFailure) == 0 {
-		onFailurePorcessors = DealWithTagOnFailure(ast.NewArrayAttribute("tag_on_failure", ast.NewStringAttribute("", "_grok_parse_failure", ast.DoubleQuoted)), id, t)
+	if len(onFailurePorcessors) == 0 {
+		onFailurePorcessors = DealWithTagOnFailure(ast.NewArrayAttribute("tag_on_failure", ast.NewStringAttribute("", "_grokparsefailure", ast.DoubleQuoted)), id, t)
 	}
 	if !break_on_match {
 		log.Warn().Msg("As of now only, break_on_match True is supported.")
@@ -1346,14 +1345,16 @@ func DealWithURLDecode(plugin ast.Plugin, id string, t Transpile) ([]IngestProce
 			}
 		case "field":
 			udp.Field = getStringAttributeString(attr)
+		case "tag_on_failure":
+			onFailurePorcessors = DealWithTagOnFailure(attr, id, t)
 		default:
 			log.Warn().Msgf("Attribute '%s' in Plugin '%s' is currently not supported", attr.Name(), plugin.Name())
 
 		}
 	}
 	// Add _grok_parse_failure
-	if len(udp.OnFailure) == 0 {
-		onFailurePorcessors = DealWithTagOnFailure(ast.NewArrayAttribute("tag_on_failure", ast.NewStringAttribute("", "_url_decode_field", ast.DoubleQuoted)), id, t)
+	if len(onFailurePorcessors) == 0 {
+		onFailurePorcessors = DealWithTagOnFailure(ast.NewArrayAttribute("tag_on_failure", ast.NewStringAttribute("", "_urldecodefailure", ast.DoubleQuoted)), id, t)
 	}
 
 	ingestProcessors = append(ingestProcessors, udp)
@@ -1669,7 +1670,6 @@ func DealWithKV(plugin ast.Plugin, id string, t Transpile) ([]IngestProcessor, [
 			continue
 		}
 		switch attr.Name() {
-		// It is a common field
 		case "tag_on_failure":
 			onFailureProcessors = DealWithTagOnFailure(attr, id, t)
 		case "target":
@@ -1690,11 +1690,10 @@ func DealWithKV(plugin ast.Plugin, id string, t Transpile) ([]IngestProcessor, [
 			kv.ValueSplit = getStringAttributeString(attr)
 		default:
 			log.Warn().Msgf("Attribute '%s' is currently not supported", attr.Name())
-
 		}
 	}
 	// Add _kv_filter_error
-	if len(kv.OnFailure) == 0 {
+	if len(onFailureProcessors) == 0 {
 		onFailureProcessors = DealWithTagOnFailure(ast.NewArrayAttribute("tag_on_failure", ast.NewStringAttribute("", "_kv_filter_error", ast.DoubleQuoted)), id, t)
 	}
 	ingestProcessors = append(ingestProcessors, kv)
@@ -1717,13 +1716,16 @@ func DealWithJSON(plugin ast.Plugin, id string, t Transpile) ([]IngestProcessor,
 			json.Field = getStringAttributeString(attr)
 		case "target":
 			json.TargetField = getStringAttributeString(attr)
+		case "tag_on_failure":
+			onFailureProcessors = DealWithTagOnFailure(attr, id, t)
+		//TODO: Implement the timestamp logic
+		//https://www.elastic.co/docs/reference/logstash/plugins/plugins-filters-json#_description
 		default:
 			log.Warn().Msgf("Attribute '%s' is currently not supported", attr.Name())
-
 		}
 	}
-	// Add _kv_filter_error
-	if len(json.OnFailure) == 0 {
+	// Add jsonparsefailure
+	if len(onFailureProcessors) == 0 {
 		onFailureProcessors = DealWithTagOnFailure(ast.NewArrayAttribute("tag_on_failure", ast.NewStringAttribute("", "_jsonparsefailure", ast.DoubleQuoted)), id, t)
 	}
 	ingestProcessors = append(ingestProcessors, json)
@@ -1780,7 +1782,7 @@ func DealWithDissect(plugin ast.Plugin, id string, t Transpile) ([]IngestProcess
 		}
 	}
 	// Add dissect failure default tag
-	if len(proc.OnFailure) == 0 {
+	if len(onFailureProcessors) == 0 {
 		onFailureProcessors = DealWithTagOnFailure(ast.NewArrayAttribute("tag_on_failure", ast.NewStringAttribute("", "_dissectfailure", ast.DoubleQuoted)), id, t)
 	}
 
