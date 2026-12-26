@@ -1,6 +1,7 @@
 package transpile
 
 import (
+	"fmt"
 	"strconv"
 
 	ast "github.com/herrBez/baffo/ast"
@@ -8,6 +9,75 @@ import (
 )
 
 // Utility File that contains all utility functions to deal with Logstash Attributes
+
+func validateFilterMatch(plugin ast.Plugin) error {
+	var valid func(ast.Attribute) bool
+	var expected string
+	switch plugin.Name() {
+	case "date":
+		valid = validDateMatch
+		expected = "an array containing a field and at least one date format"
+	case "grok":
+		valid = validGrokMatch
+		expected = "a field mapped to one or more patterns, or an array of field and pattern pairs"
+	default:
+		return nil
+	}
+
+	found := false
+	for _, attr := range plugin.Attributes {
+		if attr.Name() != "match" {
+			continue
+		}
+		found = true
+		if !valid(attr) {
+			return fmt.Errorf("[Pos %s] %s filter match must be %s", attr.Pos(), plugin.Name(), expected)
+		}
+	}
+	if !found {
+		return fmt.Errorf("[Pos %s] %s filter requires a match attribute", plugin.Pos(), plugin.Name())
+	}
+	return nil
+}
+
+func validDateMatch(attr ast.Attribute) bool {
+	array, ok := attr.(ast.ArrayAttribute)
+	return ok && len(array.Attributes) >= 2 && allMatchElementsAreStrings(array.Attributes)
+}
+
+func validGrokMatch(attr ast.Attribute) bool {
+	switch match := attr.(type) {
+	case ast.ArrayAttribute:
+		return len(match.Attributes) > 0 && len(match.Attributes)%2 == 0 && allMatchElementsAreStrings(match.Attributes)
+	case ast.HashAttribute:
+		for _, entry := range match.Entries {
+			if _, ok := entry.Key.(ast.StringAttribute); !ok {
+				return false
+			}
+			switch patterns := entry.Value.(type) {
+			case ast.StringAttribute:
+			case ast.ArrayAttribute:
+				if len(patterns.Attributes) == 0 || !allMatchElementsAreStrings(patterns.Attributes) {
+					return false
+				}
+			default:
+				return false
+			}
+		}
+		return len(match.Entries) > 0
+	default:
+		return false
+	}
+}
+
+func allMatchElementsAreStrings(attributes []ast.Attribute) bool {
+	for _, attr := range attributes {
+		if _, ok := attr.(ast.StringAttribute); !ok {
+			return false
+		}
+	}
+	return true
+}
 
 func hashAttributeToMapArray(attr ast.Attribute) map[string][]string {
 	m := map[string][]string{}

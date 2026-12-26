@@ -9,6 +9,32 @@ import (
 	ast "github.com/herrBez/baffo/ast"
 )
 
+func TestTranspileRejectsInvalidMatch(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		filter string
+		want   string
+	}{
+		{"date empty", "date { match => [] }", "date"},
+		{"date without a format", `date { match => ["timestamp"] }`, "date"},
+		{"date non-string format", `date { match => ["timestamp", 42] }`, "date"},
+		{"grok empty array", "grok { match => [] }", "grok"},
+		{"grok empty hash", "grok { match => {} }", "grok"},
+		{"grok empty patterns", `grok { match => { "message" => [] } }`, "grok"},
+		{"grok missing match", "grok {}", "grok"},
+		{"grok odd array", `grok { match => ["message"] }`, "grok"},
+		{"grok string instead of a map", `grok { match => "message" }`, "grok"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := "filter { if [message] { " + tc.filter + " } }"
+			err := (Transpile{inline: true, log_level: level["error"]}).Run([]string{input})
+			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "match") {
+				t.Fatalf("Run returned %v, want a %s match validation error", err, tc.want)
+			}
+		})
+	}
+}
+
 func TestFidelityBranchPipelineNamesMatch(t *testing.T) {
 	input := `filter {
   if [a] {
@@ -32,7 +58,10 @@ func TestFidelityBranchPipelineNamesMatch(t *testing.T) {
 	}
 
 	transpiler := Transpile{threshold: 1, fidelity: true}
-	pipelines := transpiler.buildIngestPipeline("issue-34.conf", tree)
+	pipelines, err := transpiler.buildIngestPipeline("issue-34.conf", tree)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(pipelines) == 0 {
 		t.Fatal("buildIngestPipeline returned no pipelines")
 	}
