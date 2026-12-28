@@ -60,7 +60,6 @@ func (l Lint) Run(args []string) error {
 		for i := range conf.Input {
 			astutil.ApplyPlugins(conf.Input[i].BranchOrPlugins, v.walk)
 		}
-		conf.Input = []ast.PluginSection{}
 
 		for i := range conf.Filter {
 			astutil.ApplyPlugins(conf.Filter[i].BranchOrPlugins, v.walk)
@@ -69,7 +68,6 @@ func (l Lint) Run(args []string) error {
 		for i := range conf.Output {
 			astutil.ApplyPlugins(conf.Output[i].BranchOrPlugins, v.walk)
 		}
-		conf.Output = []ast.PluginSection{}
 
 		if len(v.noIDs) > 0 {
 			errMsg := strings.Builder{}
