@@ -184,7 +184,7 @@ func transpileBoolExpression(bo ast.BooleanOperator) string {
 }
 
 func returnSubFields(sel string) []string {
-	if sel[0] == '[' && sel[len(sel)-1] == ']' {
+	if strings.HasPrefix(sel, "[") && strings.HasSuffix(sel, "]") {
 		return strings.Split(sel[1:len(sel)-1], "][")
 	} else {
 		return []string{sel}
@@ -202,7 +202,7 @@ func returnSubFields(sel string) []string {
 // but we preferred to keep it because it feels more natural for Painless users.
 func toElasticPipelineSelectorWithNullable(sel string, nullable bool) string {
 	// if the selector contains square brackets we need to convert them
-	if sel[0] == '[' && sel[len(sel)-1] == ']' {
+	if strings.HasPrefix(sel, "[") && strings.HasSuffix(sel, "]") {
 		parts := strings.Split(sel[1:len(sel)-1], "][")
 		var elasticSelector strings.Builder
 		elasticSelector.WriteString("ctx")
@@ -249,7 +249,7 @@ func toElasticPipelineSelectorCondition(sel string) string {
 // This function should be used when translating expressions like set processors value
 // where {{ @metadata.foo }} is allowed
 func toElasticPipelineSelector(sel string) string {
-	if sel[0] == '[' && sel[len(sel)-1] == ']' {
+	if strings.HasPrefix(sel, "[") && strings.HasSuffix(sel, "]") {
 		return strings.ReplaceAll(sel[1:len(sel)-1], "][", ".")
 	}
 	return sel
@@ -1685,7 +1685,7 @@ func DealWithKV(plugin ast.Plugin, id string, t Transpile) ([]IngestProcessor, [
 		case "include_brackets":
 			kv.StripBrackets = !getBoolValue(attr)
 		case "source":
-			kv.Field = getStringAttributeString(attr)
+			kv.Field = toElasticPipelineSelector(getStringAttributeString(attr))
 		case "value_split":
 			kv.ValueSplit = getStringAttributeString(attr)
 		default:
