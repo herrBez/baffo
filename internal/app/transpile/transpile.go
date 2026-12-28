@@ -184,7 +184,7 @@ func transpileBoolExpression(bo ast.BooleanOperator) string {
 }
 
 func returnSubFields(sel string) []string {
-	if sel[0] == '[' && sel[len(sel)-1] == ']' {
+	if strings.HasPrefix(sel, "[") && strings.HasSuffix(sel, "]") {
 		return strings.Split(sel[1:len(sel)-1], "][")
 	} else {
 		return []string{sel}
@@ -202,7 +202,7 @@ func returnSubFields(sel string) []string {
 // but we preferred to keep it because it feels more natural for Painless users.
 func toElasticPipelineSelectorWithNullable(sel string, nullable bool) string {
 	// if the selector contains square brackets we need to convert them
-	if sel[0] == '[' && sel[len(sel)-1] == ']' {
+	if strings.HasPrefix(sel, "[") && strings.HasSuffix(sel, "]") {
 		parts := strings.Split(sel[1:len(sel)-1], "][")
 		var elasticSelector strings.Builder
 		elasticSelector.WriteString("ctx")
