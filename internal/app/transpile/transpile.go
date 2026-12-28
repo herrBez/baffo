@@ -290,10 +290,10 @@ func transpileCondition(c ast.Condition) string {
 
 		case ast.ConditionExpression:
 			bOpComparator := transpileBoolExpression(texpr.BoolExpression.BoolOperator())
-			output = output + bOpComparator + transpileCondition(texpr.Condition)
+			output = output + bOpComparator + "(" + transpileCondition(texpr.Condition) + ")"
 		case ast.NegativeConditionExpression:
 			operator_converted := transpileBoolExpression(texpr.BoolExpression.BoolOperator())
-			output = output + "!" + operator_converted + "(" + transpileCondition(texpr.Condition) + ")"
+			output = output + operator_converted + "!(" + transpileCondition(texpr.Condition) + ")"
 
 		case ast.NegativeSelectorExpression:
 			operator_converted := transpileBoolExpression(texpr.BoolExpression.BoolOperator())
@@ -305,7 +305,7 @@ func transpileCondition(c ast.Condition) string {
 
 		case ast.NotInExpression:
 			bOpComparator := transpileBoolExpression(texpr.BoolExpression.BoolOperator())
-			output = output + "!" + bOpComparator + transpileRvalue(texpr.RValue) + ".contains(" + transpileRvalue(texpr.LValue) + ")"
+			output = output + bOpComparator + "!" + transpileRvalue(texpr.RValue) + ".contains(" + transpileRvalue(texpr.LValue) + ")"
 
 		case ast.CompareExpression:
 			bOpComparator := transpileBoolExpression(texpr.BoolExpression.BoolOperator())

@@ -191,6 +191,26 @@ func TestEndToEnd(t *testing.T) {
 			want:  "!(ctx?.test == null || ctx?.foo == null)",
 		},
 		{
+			name:  "Grouped disjunction after and",
+			input: `[a] and ([b] or [c])`,
+			want:  `ctx?.a != null && (ctx?.b != null || ctx?.c != null)`,
+		},
+		{
+			name:  "Grouped disjunction before and",
+			input: `([a] or [b]) and [c]`,
+			want:  `(ctx?.a != null || ctx?.b != null) && ctx?.c != null`,
+		},
+		{
+			name:  "Negated group after and",
+			input: `[a] and !([b] or [c])`,
+			want:  `ctx?.a != null && !(ctx?.b != null || ctx?.c != null)`,
+		},
+		{
+			name:  "Not in after or",
+			input: `[a] or [b] not in ["n", "m"]`,
+			want:  `ctx?.a != null || !["n", "m"].contains(ctx?.b)`,
+		},
+		{
 			name:  "Cond1 or cond2",
 			input: `[abc] == "def" or [ghi]`,
 			// Got: (ctx?.foo != null && ctx.foo == "foo") && ctx?.test != null && ctx.test
