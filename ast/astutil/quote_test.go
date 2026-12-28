@@ -224,3 +224,36 @@ func TestQuoteWithEscape(t *testing.T) {
 		})
 	}
 }
+
+// TestQuoteEarlyDelimiters checks that both quoting functions recognize
+// delimiters at the start of the input and immediately after the first byte.
+func TestQuoteEarlyDelimiters(t *testing.T) {
+	for _, tc := range []struct {
+		in        string
+		quoteType ast.StringAttributeType
+		want      string
+		wantErr   bool
+	}{
+		{`"a`, ast.DoubleQuoted, `"\"a"`, true},
+		{`a"b`, ast.DoubleQuoted, `"a\"b"`, true},
+		{`a""`, ast.DoubleQuoted, `"a\"\""`, true},
+		{`\"b`, ast.DoubleQuoted, `"\"b"`, false},
+		{`'a`, ast.SingleQuoted, `'\'a'`, true},
+		{`a'b`, ast.SingleQuoted, `'a\'b'`, true},
+		{`a''`, ast.SingleQuoted, `'a\'\''`, true},
+		{`\'b`, ast.SingleQuoted, `'\'b'`, false},
+	} {
+		t.Run(tc.in, func(t *testing.T) {
+			got, err := astutil.Quote(tc.in, tc.quoteType)
+			if (err != nil) != tc.wantErr {
+				t.Errorf("Quote error = %v, want error = %t", err, tc.wantErr)
+			}
+			if !tc.wantErr && got != tc.want {
+				t.Errorf("Quote = %q, want %q", got, tc.want)
+			}
+			if escaped := astutil.QuoteWithEscape(tc.in, tc.quoteType); escaped != tc.want {
+				t.Errorf("QuoteWithEscape = %q, want %q", escaped, tc.want)
+			}
+		})
+	}
+}
