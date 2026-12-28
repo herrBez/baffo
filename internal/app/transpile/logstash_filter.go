@@ -53,8 +53,8 @@ func getBoolValue(attr ast.Attribute) bool {
 }
 
 func getHashAttributeKeyValueUntyped(attr ast.Attribute) ([]string, []any) {
-	var keys []string
-	var values []any
+	keys := []string{}
+	values := []any{}
 	switch t := attr.(type) {
 	case ast.HashAttribute:
 		for _, entry := range t.Entries {
@@ -102,8 +102,8 @@ func getHashAttributeKeyValueUntyped(attr ast.Attribute) ([]string, []any) {
 }
 
 func getHashAttributeKeyValue(attr ast.Attribute) ([]string, []string) {
-	var keys []string
-	var values []string
+	keys := []string{}
+	values := []string{}
 	switch t := attr.(type) {
 	case ast.HashAttribute:
 		for _, entry := range t.Entries {
@@ -154,7 +154,7 @@ func getStringAttributeString(attr ast.Attribute) string {
 }
 
 func getArrayStringAttributes(attr ast.Attribute) []string {
-	var values []string
+	values := []string{}
 	switch tattr := attr.(type) {
 	case ast.ArrayAttribute:
 		for _, el := range tattr.Attributes {
@@ -170,7 +170,7 @@ func getArrayStringAttributes(attr ast.Attribute) []string {
 }
 
 func getArrayStringAttributeOrStringAttrubute(attr ast.Attribute) []string {
-	var values []string
+	values := []string{}
 	switch tattr := attr.(type) {
 	case ast.ArrayAttribute:
 		for _, el := range tattr.Attributes {
