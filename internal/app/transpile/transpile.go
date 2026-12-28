@@ -249,7 +249,7 @@ func toElasticPipelineSelectorCondition(sel string) string {
 // This function should be used when translating expressions like set processors value
 // where {{ @metadata.foo }} is allowed
 func toElasticPipelineSelector(sel string) string {
-	if sel[0] == '[' && sel[len(sel)-1] == ']' {
+	if strings.HasPrefix(sel, "[") && strings.HasSuffix(sel, "]") {
 		return strings.ReplaceAll(sel[1:len(sel)-1], "][", ".")
 	}
 	return sel
@@ -1685,7 +1685,7 @@ func DealWithKV(plugin ast.Plugin, id string, t Transpile) ([]IngestProcessor, [
 		case "include_brackets":
 			kv.StripBrackets = !getBoolValue(attr)
 		case "source":
-			kv.Field = getStringAttributeString(attr)
+			kv.Field = toElasticPipelineSelector(getStringAttributeString(attr))
 		case "value_split":
 			kv.ValueSplit = getStringAttributeString(attr)
 		default:

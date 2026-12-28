@@ -79,3 +79,34 @@ func TestFidelityBranchPipelineNamesMatch(t *testing.T) {
 		}
 	}
 }
+
+func TestKVSourceSelector(t *testing.T) {
+	for _, tc := range []struct {
+		options string
+		want    string
+	}{
+		{`source => "[message]" tag_on_failure => ["custom_failure"]`, "message"},
+		{`source => "[event][original]"`, "event.original"},
+		{`source => "event.original"`, "event.original"},
+		{`source => ""`, ""},
+		{"", "message"},
+	} {
+		input := fmt.Sprintf("filter { kv { %s } }", tc.options)
+		parsed, err := config.Parse("kv.conf", []byte(input))
+		if err != nil {
+			t.Fatalf("parse %q: %v", input, err)
+		}
+		transpiler := Transpile{threshold: 1}
+		pipelines := transpiler.buildIngestPipeline("kv.conf", parsed.(ast.Config))
+		if len(pipelines) == 0 || len(pipelines[0].Processors) == 0 {
+			t.Fatalf("no processors for %q", input)
+		}
+		kv, ok := pipelines[0].Processors[0].(KVProcessor)
+		if !ok {
+			t.Fatalf("first processor for %q is %T, want KVProcessor", input, pipelines[0].Processors[0])
+		}
+		if kv.Field != tc.want {
+			t.Errorf("%s: got field %q, want %q", input, kv.Field, tc.want)
+		}
+	}
+}
