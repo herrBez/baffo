@@ -271,6 +271,21 @@ filter {}
 `,
 		},
 		{
+			name: "comments stay with their filter sections",
+			input: `# first
+filter {
+  mutate {}
+}
+
+filter {}
+
+# last
+filter {
+  drop {}
+}
+`,
+		},
+		{
 			name: "file header and plugin section comment",
 			input: `# Comment
 
