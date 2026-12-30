@@ -969,9 +969,9 @@ func DealWithDate(plugin ast.Plugin, id string, t Transpile) ([]IngestProcessor,
 
 		}
 	}
-	// Add _kv_filter_error
+	// Add default date failure tag
 	if len(onFailureProcessors) == 0 {
-		onFailureProcessors = DealWithTagOnFailure(ast.NewArrayAttribute("tag_on_failure", ast.NewStringAttribute("", "_date_parse_failure", ast.DoubleQuoted)), id, t)
+		onFailureProcessors = DealWithTagOnFailure(ast.NewArrayAttribute("tag_on_failure", ast.NewStringAttribute("", "_dateparsefailure", ast.DoubleQuoted)), id, t)
 	}
 
 	ingestProcessors = append(ingestProcessors, proc)
@@ -1313,9 +1313,9 @@ func DealWithGrok(plugin ast.Plugin, id string, t Transpile) ([]IngestProcessor,
 		}
 	}
 
-	// Add _grok_parse_failure
+	// Add default grok failure tag
 	if len(gp.OnFailure) == 0 {
-		onFailurePorcessors = DealWithTagOnFailure(ast.NewArrayAttribute("tag_on_failure", ast.NewStringAttribute("", "_grok_parse_failure", ast.DoubleQuoted)), id, t)
+		onFailurePorcessors = DealWithTagOnFailure(ast.NewArrayAttribute("tag_on_failure", ast.NewStringAttribute("", "_grokparsefailure", ast.DoubleQuoted)), id, t)
 	}
 	if !break_on_match {
 		log.Warn().Msg("As of now only, break_on_match True is supported.")
@@ -1351,9 +1351,9 @@ func DealWithURLDecode(plugin ast.Plugin, id string, t Transpile) ([]IngestProce
 
 		}
 	}
-	// Add _grok_parse_failure
+	// Add default URL decode failure tag
 	if len(udp.OnFailure) == 0 {
-		onFailurePorcessors = DealWithTagOnFailure(ast.NewArrayAttribute("tag_on_failure", ast.NewStringAttribute("", "_url_decode_field", ast.DoubleQuoted)), id, t)
+		onFailurePorcessors = DealWithTagOnFailure(ast.NewArrayAttribute("tag_on_failure", ast.NewStringAttribute("", "_urldecodefailure", ast.DoubleQuoted)), id, t)
 	}
 
 	ingestProcessors = append(ingestProcessors, udp)
