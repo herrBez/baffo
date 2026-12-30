@@ -110,3 +110,55 @@ func TestKVSourceSelector(t *testing.T) {
 		}
 	}
 }
+
+func TestDefaultTagOnFailure(t *testing.T) {
+	for _, tc := range []struct {
+		plugin  string
+		options string
+		want    string
+	}{
+		{"date", `match => ["message", "ISO8601"]`, "_dateparsefailure"},
+		{"geoip", `source => "ip" fields => ["city_name"]`, "_geoip_lookup_failure"},
+		{"grok", `match => { "message" => "%{WORD}" }`, "_grokparsefailure"},
+		{"urldecode", `field => "message"`, "_urldecodefailure"},
+		{"mutate", `convert => { "message" => "integer" }`, "_mutate_error"},
+		{"kv", `source => "message"`, "_kv_filter_error"},
+		{"json", `source => "message"`, "_jsonparsefailure"},
+		{"dissect", `mapping => { "message" => "%{word} %{rest}" }`, "_dissectfailure"},
+	} {
+		t.Run(tc.plugin, func(t *testing.T) {
+			input := fmt.Sprintf("filter { %s { %s } }", tc.plugin, tc.options)
+			parsed, err := config.Parse("failure.conf", []byte(input))
+			if err != nil {
+				t.Fatalf("parse config: %v", err)
+			}
+			// Local error handling should append the Logstash plugin's default
+			// tag, whereas global handling intentionally emits no local tag.
+			for _, local := range []bool{true, false} {
+				transpiler := Transpile{threshold: 10, deal_with_error_locally: local}
+				pipelines := transpiler.buildIngestPipeline("failure.conf", parsed.(ast.Config))
+				if len(pipelines) == 0 || len(pipelines[0].Processors) == 0 {
+					t.Fatal("no processors")
+				}
+				processor, ok := pipelines[0].Processors[0].(CF)
+				if !ok {
+					t.Fatalf("processor %T has no common fields", pipelines[0].Processors[0])
+				}
+				onFailure := processor.GetOnFailure()
+				if !local {
+					if len(onFailure) != 0 {
+						t.Errorf("global error handling: got %v, want no local handlers", onFailure)
+					}
+					continue
+				}
+				if len(onFailure) != 1 {
+					t.Fatalf("got %d failure handlers, want 1", len(onFailure))
+				}
+				handler, ok := onFailure[0].(AppendProcessor)
+				if !ok || handler.Field != "tags" || len(handler.Value) != 1 || handler.Value[0] != tc.want {
+					t.Errorf("got failure handler %#v, want append of %q to tags", onFailure[0], tc.want)
+				}
+			}
+		})
+	}
+}
