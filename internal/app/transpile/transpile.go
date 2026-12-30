@@ -150,6 +150,7 @@ var transpiler = map[string]map[string]TranspileProcessor{
 		"translate":  DealWithTranslate,
 		"useragent":  DealWithUserAgent,
 		"urldecode":  DealWithURLDecode,
+		"uuid":       DealWithUUID,
 		"prune":      DealWithPrune,
 		"syslog_pri": DealWithSyslogPri,
 		"csv":        DealWithCSV,
@@ -1700,6 +1701,48 @@ func DealWithKV(plugin ast.Plugin, id string, t Transpile) ([]IngestProcessor, [
 	ingestProcessors = append(ingestProcessors, kv)
 
 	return ingestProcessors, onFailureProcessors
+}
+
+func DealWithUUID(plugin ast.Plugin, id string, _ Transpile) ([]IngestProcessor, []IngestProcessor) {
+	var target string
+	var overwrite bool
+	for _, attr := range plugin.Attributes {
+		switch attr.Name() {
+		case "target":
+			target = getStringAttributeString(attr)
+		case "overwrite":
+			overwrite = getBoolValue(attr)
+		default:
+			log.Warn().Msgf("[Plugin %s] Attribute '%s' is currently not supported", plugin.Name(), attr.Name())
+		}
+	}
+	if target == "" {
+		log.Warn().Msgf("[Plugin %s] A nonempty target is required", plugin.Name())
+		return nil, nil
+	}
+
+	const source = `def path = params.target_path;
+def parent = ctx;
+for (int i = 0; i < path.size() - 1; i++) {
+    def part = path[i];
+    if (parent[part] == null) {
+        parent[part] = new HashMap();
+    }
+    parent = parent[part];
+}
+def field = path[path.size() - 1];
+if (params.overwrite || parent[field] == null) {
+    parent[field] = UUID.randomUUID().toString();
+}`
+	params := map[string]any{
+		"target_path": returnSubFields(target),
+		"overwrite":   overwrite,
+	}
+	return []IngestProcessor{ScriptProcessor{
+		Lang:   new("painless"),
+		Source: new(source),
+		Params: &params,
+	}.WithTag(id)}, nil
 }
 
 func DealWithJSON(plugin ast.Plugin, id string, t Transpile) ([]IngestProcessor, []IngestProcessor) {
