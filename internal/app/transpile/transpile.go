@@ -97,7 +97,10 @@ func (t Transpile) Run(args []string) error {
 			var tree ast.Config = res.(ast.Config)
 			log.Debug().Msgf("Parse Tree: %#v", tree)
 
-			ips = append(ips, t.buildIngestPipeline(filename, tree)...)
+			ips, err = t.buildIngestPipeline(filename, tree)
+			if err != nil {
+				return fmt.Errorf("%s: %w", filename, err)
+			}
 		}
 
 	} else {
@@ -119,7 +122,12 @@ func (t Transpile) Run(args []string) error {
 				var tree ast.Config = res.(ast.Config)
 				log.Debug().Msgf("Parse Tree: %#v", tree)
 
-				ips = append(ips, t.buildIngestPipeline(filename, tree)...)
+				pipelines, err := t.buildIngestPipeline(filename, tree)
+				if err != nil {
+					result = multierror.Append(result, fmt.Errorf("%s: %w", filename, err))
+					continue
+				}
+				ips = append(ips, pipelines...)
 			}
 		}
 	}
@@ -1572,14 +1580,19 @@ func DealWithMutate(plugin ast.Plugin, id string, t Transpile) ([]IngestProcesso
 }
 
 // Generic function that deal with a single Logstash Plugin by using Template Method Pattern
-func (t Transpile) DealWithPlugin(section string, plugin ast.Plugin, constraint Constraints) []IngestProcessor {
+func (t Transpile) DealWithPlugin(section string, plugin ast.Plugin, constraint Constraints) ([]IngestProcessor, error) {
 	id := getProcessorID(plugin)
 	log.Debug().Msgf("Plugin ID is %s", id)
 
 	DealWithPluginFunction, ok := transpiler[section][plugin.Name()]
 	if !ok {
 		log.Warn().Msgf("The plugin '%s' (with id '%s') in the %s section is unknown: we will return an empty processors list", plugin.Name(), section, id)
-		return []IngestProcessor{}
+		return []IngestProcessor{}, nil
+	}
+	if section == "filter" {
+		if err := validateFilterMatch(plugin); err != nil {
+			return nil, err
+		}
 	}
 
 	constraintTranspiled := transpileConstraint(constraint)
@@ -1638,7 +1651,7 @@ func (t Transpile) DealWithPlugin(section string, plugin ast.Plugin, constraint 
 
 	ingestProcessors = append(ingestProcessors, onSuccessProcessors...)
 
-	return ingestProcessors
+	return ingestProcessors, nil
 }
 
 func Contains[T comparable](s []T, e T) bool {
@@ -2142,7 +2155,7 @@ func getDefaultTranspilerOnFailureProcessor() []IngestProcessor {
 	}
 }
 
-func (t Transpile) buildIngestPipeline(filename string, c ast.Config) []IngestPipeline {
+func (t Transpile) buildIngestPipeline(filename string, c ast.Config) ([]IngestPipeline, error) {
 	plugin_names := []string{}
 	fname := path.Base(filename)
 	ip := IngestPipeline{
@@ -2156,13 +2169,22 @@ func (t Transpile) buildIngestPipeline(filename string, c ast.Config) []IngestPi
 		ip.OnFailureProcessors = getDefaultTranspilerOnFailureProcessor()
 	}
 
+	var validationErr error
 	// apply func returns an ApplyPluginsFuncCondition object depending on the section
 	applyFunc := func(section string) ApplyPluginsFuncCondition {
 		var i int = 0
 		return func(c *Cursor, constraint Constraints, ip *IngestPipeline) {
 			log.Debug().Msg(section)
 
-			ip.Processors = append(ip.Processors, t.DealWithPlugin(section, *c.Plugin(), constraint)...)
+			if validationErr != nil {
+				return
+			}
+			processors, err := t.DealWithPlugin(section, *c.Plugin(), constraint)
+			if err != nil {
+				validationErr = err
+				return
+			}
+			ip.Processors = append(ip.Processors, processors...)
 
 			plugin_names = append(plugin_names, c.Plugin().Name())
 			i += 1
@@ -2171,6 +2193,9 @@ func (t Transpile) buildIngestPipeline(filename string, c ast.Config) []IngestPi
 
 	for _, f := range c.Filter {
 		t.MyIteration(f.BranchOrPlugins, NewConstraintLiteral(), applyFunc("filter"), &ip)
+		if validationErr != nil {
+			return nil, validationErr
+		}
 	}
 	// for _, f := range c.Output {
 	//	t.MyIteration(f.BranchOrPlugins, NewConstraintLiteral(), applyFunc("output"), &ip)
@@ -2187,7 +2212,7 @@ func (t Transpile) buildIngestPipeline(filename string, c ast.Config) []IngestPi
 
 	log.Debug().Msgf("Pipeline generated %d", len(ips))
 
-	return ips
+	return ips, nil
 
 }
 
