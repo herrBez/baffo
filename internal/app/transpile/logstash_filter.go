@@ -16,10 +16,10 @@ func validateFilterMatch(plugin ast.Plugin) error {
 	switch plugin.Name() {
 	case "date":
 		valid = validDateMatch
-		expected = "an array containing a field and at least one date format"
+		expected = "an array containing a non-empty field and at least one non-empty date format"
 	case "grok":
 		valid = validGrokMatch
-		expected = "a field mapped to one or more patterns, or an array of field and pattern pairs"
+		expected = "a non-empty field mapped to non-empty patterns, or an array of non-empty field and pattern pairs"
 	default:
 		return nil
 	}
@@ -42,22 +42,25 @@ func validateFilterMatch(plugin ast.Plugin) error {
 
 func validDateMatch(attr ast.Attribute) bool {
 	array, ok := attr.(ast.ArrayAttribute)
-	return ok && len(array.Attributes) >= 2 && allMatchElementsAreStrings(array.Attributes)
+	return ok && len(array.Attributes) >= 2 && nonEmptyMatchStrings(array.Attributes)
 }
 
 func validGrokMatch(attr ast.Attribute) bool {
 	switch match := attr.(type) {
 	case ast.ArrayAttribute:
-		return len(match.Attributes) > 0 && len(match.Attributes)%2 == 0 && allMatchElementsAreStrings(match.Attributes)
+		return len(match.Attributes) > 0 && len(match.Attributes)%2 == 0 && nonEmptyMatchStrings(match.Attributes)
 	case ast.HashAttribute:
 		for _, entry := range match.Entries {
-			if _, ok := entry.Key.(ast.StringAttribute); !ok {
+			if field, ok := entry.Key.(ast.StringAttribute); !ok || field.Value() == "" {
 				return false
 			}
 			switch patterns := entry.Value.(type) {
 			case ast.StringAttribute:
+				if patterns.Value() == "" {
+					return false
+				}
 			case ast.ArrayAttribute:
-				if len(patterns.Attributes) == 0 || !allMatchElementsAreStrings(patterns.Attributes) {
+				if len(patterns.Attributes) == 0 || !nonEmptyMatchStrings(patterns.Attributes) {
 					return false
 				}
 			default:
@@ -70,9 +73,9 @@ func validGrokMatch(attr ast.Attribute) bool {
 	}
 }
 
-func allMatchElementsAreStrings(attributes []ast.Attribute) bool {
+func nonEmptyMatchStrings(attributes []ast.Attribute) bool {
 	for _, attr := range attributes {
-		if _, ok := attr.(ast.StringAttribute); !ok {
+		if element, ok := attr.(ast.StringAttribute); !ok || element.Value() == "" {
 			return false
 		}
 	}
