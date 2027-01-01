@@ -3,9 +3,8 @@ package ecs_check
 import (
 	"log"
 	"os"
+	"strings"
 
-	// "strings"
-	// "fmt"
 	"github.com/herrBez/baffo/ast/astutil"
 
 	"github.com/hashicorp/go-multierror"
@@ -38,35 +37,28 @@ func (f ECSCheck) Run(args []string) error {
 			continue
 		}
 
-		res, err1 := config.ParseFile(filename, config.IgnoreComments(true))
-
-		if err1 != nil {
-			log.Println(err1)
-
-			log.Println(res)
-			log.Println(reflect.TypeOf(res))
-
-			// if errMsg, hasErr := config.GetFarthestFailure(); hasErr {
-			// 	if !strings.Contains(err.Error(), errMsg) {
-			// 		err = errors.Errorf("%s: %v\n%s", filename, err, errMsg)
-			// 	}
-			// }
-			// result = multierror.Append(result, errors.Errorf("%s: %v", filename, err))
-			// continue
-		} else {
-			var tree ast.Config = res.(ast.Config)
-			log.Println(reflect.TypeOf(tree))
-
-			var input_plugin_names []string = getAllPluginNames(tree.Input)
-			var filter_plugin_names []string = getAllPluginNames(tree.Filter)
-			var output_plugin_names []string = getAllPluginNames(tree.Output)
-
-			// Analyze Input
-			log.Println(input_plugin_names)
-			log.Println(filter_plugin_names)
-			log.Println(output_plugin_names)
-
+		res, err := config.ParseFile(filename, config.IgnoreComments(true))
+		if err != nil {
+			if errMsg, hasErr := config.GetFarthestFailure(); hasErr {
+				if !strings.Contains(err.Error(), errMsg) {
+					err = errors.Errorf("%v\n%s", err, errMsg)
+				}
+			}
+			result = multierror.Append(result, errors.Errorf("%s: %v", filename, err))
+			continue
 		}
+
+		var tree ast.Config = res.(ast.Config)
+		log.Println(reflect.TypeOf(tree))
+
+		var input_plugin_names []string = getAllPluginNames(tree.Input)
+		var filter_plugin_names []string = getAllPluginNames(tree.Filter)
+		var output_plugin_names []string = getAllPluginNames(tree.Output)
+
+		// Analyze Input
+		log.Println(input_plugin_names)
+		log.Println(filter_plugin_names)
+		log.Println(output_plugin_names)
 	}
 
 	if result != nil {
