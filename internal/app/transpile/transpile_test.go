@@ -2,13 +2,65 @@ package transpile
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	config "github.com/herrBez/baffo"
 	ast "github.com/herrBez/baffo/ast"
+	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
+
+func TestRunUnsupportedBooleanOperator(t *testing.T) {
+	logger, level := log.Logger, zerolog.GlobalLevel()
+	t.Cleanup(func() {
+		log.Logger = logger
+		zerolog.SetGlobalLevel(level)
+	})
+
+	for _, tc := range []struct {
+		name, input, operator string
+	}{
+		{"xor", `filter { if [a] xor [b] { mutate { add_field => {"x" => "y"} } } }`, "xor"},
+		{"nand", `filter { if [a] nand [b] { drop {} } }`, "nand"},
+		{"group", `filter { if [a] and ([b] xor [c]) { drop {} } }`, "xor"},
+		{"else if", `filter { if [a] {} else if !([b] nand [c]) { drop {} } }`, "nand"},
+		{"nested", `filter { if [a] {} else { if [b] xor [c] { drop {} } } }`, "xor"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, fidelity := range []bool{true, false} {
+				tr := Transpile{inline: true, fidelity: fidelity, threshold: 1, log_level: zerolog.ErrorLevel}
+				err := tr.Run([]string{tc.input})
+				want := fmt.Sprintf("unsupported boolean operator %q", tc.operator)
+				if err == nil || !strings.Contains(err.Error(), want) {
+					t.Errorf("fidelity=%t: Run returned %v, want error containing %q", fidelity, err, want)
+				}
+			}
+		})
+	}
+
+	t.Run("files", func(t *testing.T) {
+		dir := t.TempDir()
+		var files []string
+		for _, op := range []string{"xor", "nand"} {
+			path := filepath.Join(dir, op+".conf")
+			input := fmt.Sprintf(`filter { if [a] %s [b] { drop {} } }`, op)
+			if err := os.WriteFile(path, []byte(input), 0600); err != nil {
+				t.Fatal(err)
+			}
+			files = append(files, path)
+		}
+		err := (Transpile{log_level: zerolog.ErrorLevel}).Run(files)
+		for _, path := range files {
+			if err == nil || !strings.Contains(err.Error(), path) {
+				t.Errorf("Run returned %v, want error identifying %s", err, path)
+			}
+		}
+	})
+}
 
 func TestConversionOfConditions(t *testing.T) {
 
@@ -61,7 +113,10 @@ func TestConversionOfConditions(t *testing.T) {
 
 	for _, tc := range tt {
 		t.Run(tc.name, func(t *testing.T) {
-			got := transpileCondition(tc.input)
+			got, err := transpileCondition(tc.input)
+			if err != nil {
+				t.Fatalf("transpileCondition: %v", err)
+			}
 
 			if tc.want != got {
 				t.Errorf("want %s, got %s", tc.want, got)
@@ -250,7 +305,10 @@ func TestEndToEnd(t *testing.T) {
 
 	for _, tc := range tt {
 		t.Run(tc.name, func(t *testing.T) {
-			got := transpileCondition(extractCondition(tc.input))
+			got, err := transpileCondition(extractCondition(tc.input))
+			if err != nil {
+				t.Fatalf("transpileCondition: %v", err)
+			}
 			if tc.want != got {
 				t.Errorf("want \"%s\", got \"%s\"", tc.want, got)
 			}

@@ -32,7 +32,10 @@ func TestFidelityBranchPipelineNamesMatch(t *testing.T) {
 	}
 
 	transpiler := Transpile{threshold: 1, fidelity: true}
-	pipelines := transpiler.buildIngestPipeline("issue-34.conf", tree)
+	pipelines, err := transpiler.buildIngestPipeline("issue-34.conf", tree)
+	if err != nil {
+		t.Fatalf("buildIngestPipeline: %v", err)
+	}
 	if len(pipelines) == 0 {
 		t.Fatal("buildIngestPipeline returned no pipelines")
 	}
@@ -97,7 +100,10 @@ func TestKVSourceSelector(t *testing.T) {
 			t.Fatalf("parse %q: %v", input, err)
 		}
 		transpiler := Transpile{threshold: 1}
-		pipelines := transpiler.buildIngestPipeline("kv.conf", parsed.(ast.Config))
+		pipelines, err := transpiler.buildIngestPipeline("kv.conf", parsed.(ast.Config))
+		if err != nil {
+			t.Fatalf("buildIngestPipeline for %q: %v", input, err)
+		}
 		if len(pipelines) == 0 || len(pipelines[0].Processors) == 0 {
 			t.Fatalf("no processors for %q", input)
 		}

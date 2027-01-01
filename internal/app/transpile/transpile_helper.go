@@ -14,10 +14,6 @@ type Constraints struct {
 	Conditions []ast.Condition
 }
 
-func (c Constraints) String() {
-	transpileConstraint(c)
-}
-
 func NewConstraint(_conditions ...ast.Condition) Constraints {
 	return Constraints{
 		Conditions: _conditions,
