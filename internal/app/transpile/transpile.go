@@ -97,7 +97,11 @@ func (t Transpile) Run(args []string) error {
 			var tree ast.Config = res.(ast.Config)
 			log.Debug().Msgf("Parse Tree: %#v", tree)
 
-			ips = append(ips, t.buildIngestPipeline(filename, tree)...)
+			pipelines, err := t.buildIngestPipeline(filename, tree)
+			if err != nil {
+				return err
+			}
+			ips = append(ips, pipelines...)
 		}
 
 	} else {
@@ -119,7 +123,12 @@ func (t Transpile) Run(args []string) error {
 				var tree ast.Config = res.(ast.Config)
 				log.Debug().Msgf("Parse Tree: %#v", tree)
 
-				ips = append(ips, t.buildIngestPipeline(filename, tree)...)
+				pipelines, err := t.buildIngestPipeline(filename, tree)
+				if err != nil {
+					result = multierror.Append(result, err)
+					continue
+				}
+				ips = append(ips, pipelines...)
 			}
 		}
 	}
@@ -164,23 +173,17 @@ var transpiler = map[string]map[string]TranspileProcessor{
 	},
 }
 
-func transpileBoolExpression(bo ast.BooleanOperator) string {
+func transpileBoolExpression(bo ast.BooleanOperator) (string, error) {
 	switch bo.Op {
 	case ast.NoOperator:
-		return ""
+		return "", nil
 	case ast.And:
-		return ` && `
+		return ` && `, nil
 	case ast.Or:
-		return ` || `
+		return ` || `, nil
 	default:
-		fmt.Println("Unknown operator")
-		os.Exit(1)
-
-		//	case ast.Xor: ""
-		// case ast.Nand:
+		return "", fmt.Errorf("%s: unsupported boolean operator %q", bo.Pos(), strings.TrimSpace(bo.String()))
 	}
-
-	return ""
 }
 
 func returnSubFields(sel string) []string {
@@ -280,35 +283,40 @@ func transpileRvalue(expr ast.Node) string {
 
 }
 
-func transpileCondition(c ast.Condition) string {
+func transpileCondition(c ast.Condition) (string, error) {
 	var output string
 
 	for _, expr := range c.Expression {
-
 		log.Debug().Msgf("Here %s %s\n", expr, reflect.TypeOf(expr))
+		op, err := transpileBoolExpression(expr.BoolOperator())
+		if err != nil {
+			return "", err
+		}
 		switch texpr := expr.(type) {
 
 		case ast.ConditionExpression:
-			bOpComparator := transpileBoolExpression(texpr.BoolExpression.BoolOperator())
-			output = output + bOpComparator + "(" + transpileCondition(texpr.Condition) + ")"
+			nested, err := transpileCondition(texpr.Condition)
+			if err != nil {
+				return "", err
+			}
+			output += op + "(" + nested + ")"
 		case ast.NegativeConditionExpression:
-			operator_converted := transpileBoolExpression(texpr.BoolExpression.BoolOperator())
-			output = output + operator_converted + "!(" + transpileCondition(texpr.Condition) + ")"
+			nested, err := transpileCondition(texpr.Condition)
+			if err != nil {
+				return "", err
+			}
+			output += op + "!(" + nested + ")"
 
 		case ast.NegativeSelectorExpression:
-			operator_converted := transpileBoolExpression(texpr.BoolExpression.BoolOperator())
-			output = output + "" + operator_converted + toElasticPipelineSelectorWithNullable(texpr.Selector.String(), true) + " == null"
+			output += op + toElasticPipelineSelectorWithNullable(texpr.Selector.String(), true) + " == null"
 
 		case ast.InExpression:
-			bOpComparator := transpileBoolExpression(texpr.BoolExpression.BoolOperator())
-			output = output + bOpComparator + transpileRvalue(texpr.RValue) + ".contains(" + transpileRvalue(texpr.LValue) + ")"
+			output += op + transpileRvalue(texpr.RValue) + ".contains(" + transpileRvalue(texpr.LValue) + ")"
 
 		case ast.NotInExpression:
-			bOpComparator := transpileBoolExpression(texpr.BoolExpression.BoolOperator())
-			output = output + bOpComparator + "!" + transpileRvalue(texpr.RValue) + ".contains(" + transpileRvalue(texpr.LValue) + ")"
+			output += op + "!" + transpileRvalue(texpr.RValue) + ".contains(" + transpileRvalue(texpr.LValue) + ")"
 
 		case ast.CompareExpression:
-			bOpComparator := transpileBoolExpression(texpr.BoolExpression.BoolOperator())
 			val := transpileRvalue(texpr.LValue)
 			// Selector is a special case that we treat differently
 			switch x := texpr.LValue.(type) {
@@ -316,14 +324,9 @@ func transpileCondition(c ast.Condition) string {
 				val = toElasticPipelineSelectorWithNullable(x.String(), true)
 			}
 
-			if bOpComparator != "" {
-				output = output + bOpComparator + "" + val + " " + texpr.CompareOperator.String() + " " + transpileRvalue(texpr.RValue) + ""
-			} else {
-				output = output + "" + val + " " + texpr.CompareOperator.String() + " " + transpileRvalue(texpr.RValue) + ""
-			}
+			output += op + val + " " + texpr.CompareOperator.String() + " " + transpileRvalue(texpr.RValue)
 
 		case ast.RegexpExpression:
-			bOpComparator := transpileBoolExpression(texpr.BoolExpression.BoolOperator())
 			val := ""
 			switch x := texpr.RValue.(type) {
 			case ast.StringAttribute:
@@ -340,11 +343,9 @@ func transpileCondition(c ast.Condition) string {
 			default:
 				log.Panic().Msgf("Unexpected Case %T", x)
 			}
-			output = output + bOpComparator + convertedSelector + " =~ /" + val + "/"
+			output += op + convertedSelector + " =~ /" + val + "/"
 
 		case ast.RvalueExpression:
-			bOpComparator := transpileBoolExpression(texpr.BoolExpression.BoolOperator())
-
 			val := transpileRvalue(texpr.RValue)
 
 			switch x := texpr.RValue.(type) {
@@ -352,17 +353,13 @@ func transpileCondition(c ast.Condition) string {
 				val = toElasticPipelineSelectorWithNullable(x.String(), true) + " != null"
 			}
 
-			if bOpComparator != "" {
-				output = output + bOpComparator + "" + val + ""
-			} else { // No Operator is provided
-				output = output + "" + val + ""
-			}
+			output += op + val
 
 		default:
 			log.Warn().Msgf("Cannot convert %s %s", reflect.TypeOf(texpr), texpr)
 		}
 	}
-	return output
+	return output, nil
 }
 
 // https://stackoverflow.com/questions/22892120/how-to-generate-a-random-string-of-a-fixed-length-in-go
@@ -1572,17 +1569,20 @@ func DealWithMutate(plugin ast.Plugin, id string, t Transpile) ([]IngestProcesso
 }
 
 // Generic function that deal with a single Logstash Plugin by using Template Method Pattern
-func (t Transpile) DealWithPlugin(section string, plugin ast.Plugin, constraint Constraints) []IngestProcessor {
+func (t Transpile) DealWithPlugin(section string, plugin ast.Plugin, constraint Constraints) ([]IngestProcessor, error) {
 	id := getProcessorID(plugin)
 	log.Debug().Msgf("Plugin ID is %s", id)
 
 	DealWithPluginFunction, ok := transpiler[section][plugin.Name()]
 	if !ok {
 		log.Warn().Msgf("The plugin '%s' (with id '%s') in the %s section is unknown: we will return an empty processors list", plugin.Name(), section, id)
-		return []IngestProcessor{}
+		return []IngestProcessor{}, nil
 	}
 
-	constraintTranspiled := transpileConstraint(constraint)
+	constraintTranspiled, err := transpileConstraint(constraint)
+	if err != nil {
+		return nil, err
+	}
 
 	onSuccessCondition := new(fmt.Sprintf("!(%s)", getIfFieldDefined(getUniqueOnFailureAddField(id))))
 	onSuccessProcessors := DealWithCommonAttributes(plugin)
@@ -1638,7 +1638,7 @@ func (t Transpile) DealWithPlugin(section string, plugin ast.Plugin, constraint 
 
 	ingestProcessors = append(ingestProcessors, onSuccessProcessors...)
 
-	return ingestProcessors
+	return ingestProcessors, nil
 }
 
 func Contains[T comparable](s []T, e T) bool {
@@ -2078,34 +2078,32 @@ func DealWithTranslate(plugin ast.Plugin, id string, t Transpile) ([]IngestProce
 	return ingestProcessors, onFailureProcessors
 }
 
-func DealWithMissingTranspiler(plugin ast.Plugin, constraint Constraints) []IngestProcessor {
-	constraintTranspiled := transpileConstraint(constraint)
-	if constraintTranspiled == nil {
-		tmp := ""
-		constraintTranspiled = &tmp
+func DealWithMissingTranspiler(plugin ast.Plugin, constraint Constraints) ([]IngestProcessor, error) {
+	if _, err := transpileConstraint(constraint); err != nil {
+		return nil, err
 	}
 
 	log.Warn().Msgf("[WARN] Plugin %s is not yet supported. Consider Making a contribution :)\n", plugin.Name())
 
-	return []IngestProcessor{}
+	return []IngestProcessor{}, nil
 }
 
-func transpileConstraint(constraint Constraints) *string {
+func transpileConstraint(constraint Constraints) (*string, error) {
 	if len(constraint.Conditions) == 0 {
-		return nil
+		return nil, nil
 	}
-	if len(constraint.Conditions) == 1 {
-		return new(transpileCondition(constraint.Conditions[0]))
-	}
-	converted := "("
+	parts := make([]string, len(constraint.Conditions))
 	for i, cond := range constraint.Conditions {
-		converted = converted + transpileCondition(cond)
-		if i < len(constraint.Conditions)-1 {
-			converted += ") && ("
+		converted, err := transpileCondition(cond)
+		if err != nil {
+			return nil, err
 		}
+		parts[i] = converted
 	}
-	converted = converted + ")"
-	return &converted
+	if len(parts) == 1 {
+		return &parts[0], nil
+	}
+	return new("(" + strings.Join(parts, ") && (") + ")"), nil
 }
 
 // The Elasticsearch Output has a complex logic, we are (as of now) only interested in the pipeline used (if any)
@@ -2142,7 +2140,7 @@ func getDefaultTranspilerOnFailureProcessor() []IngestProcessor {
 	}
 }
 
-func (t Transpile) buildIngestPipeline(filename string, c ast.Config) []IngestPipeline {
+func (t Transpile) buildIngestPipeline(filename string, c ast.Config) ([]IngestPipeline, error) {
 	plugin_names := []string{}
 	fname := path.Base(filename)
 	ip := IngestPipeline{
@@ -2159,18 +2157,25 @@ func (t Transpile) buildIngestPipeline(filename string, c ast.Config) []IngestPi
 	// apply func returns an ApplyPluginsFuncCondition object depending on the section
 	applyFunc := func(section string) ApplyPluginsFuncCondition {
 		var i int = 0
-		return func(c *Cursor, constraint Constraints, ip *IngestPipeline) {
+		return func(c *Cursor, constraint Constraints, ip *IngestPipeline) error {
 			log.Debug().Msg(section)
 
-			ip.Processors = append(ip.Processors, t.DealWithPlugin(section, *c.Plugin(), constraint)...)
+			processors, err := t.DealWithPlugin(section, *c.Plugin(), constraint)
+			if err != nil {
+				return err
+			}
+			ip.Processors = append(ip.Processors, processors...)
 
 			plugin_names = append(plugin_names, c.Plugin().Name())
 			i += 1
+			return nil
 		}
 	}
 
 	for _, f := range c.Filter {
-		t.MyIteration(f.BranchOrPlugins, NewConstraintLiteral(), applyFunc("filter"), &ip)
+		if err := t.MyIteration(f.BranchOrPlugins, NewConstraintLiteral(), applyFunc("filter"), &ip); err != nil {
+			return nil, fmt.Errorf("%s:%w", filename, err)
+		}
 	}
 	// for _, f := range c.Output {
 	//	t.MyIteration(f.BranchOrPlugins, NewConstraintLiteral(), applyFunc("output"), &ip)
@@ -2187,7 +2192,7 @@ func (t Transpile) buildIngestPipeline(filename string, c ast.Config) []IngestPi
 
 	log.Debug().Msgf("Pipeline generated %d", len(ips))
 
-	return ips
+	return ips, nil
 
 }
 
